@@ -3,7 +3,8 @@ import 'package:latlong2/latlong.dart';
 /// De onde vem o dado do veículo. Cada fonte é citada na tela.
 enum FonteVeiculo {
   niteroi('Gêmeo Digital de Niterói'),
-  rioBrt('MOBILIDADE.RIO');
+  rioBrt('MOBILIDADE.RIO'),
+  rioOnibus('MOBILIDADE.RIO');
 
   const FonteVeiculo(this.nome);
   final String nome;
@@ -20,7 +21,12 @@ class Veiculo {
     this.direcao,
     this.sentido,
     this.engarrafado = false,
+    this.linhaId,
   });
+
+  /// Identificador da linha no BusBit (igual a `Linha.id`), quando a fonte
+  /// permite saber. O BRT do Rio não informa; a ligação é feita pelo número.
+  final String? linhaId;
 
   final String id;
   final String linha;
@@ -50,6 +56,7 @@ class Veiculo {
       direcao: _numero(a['angle']),
       sentido: a['sentido']?.toString(),
       engarrafado: a['isInJam'] == true,
+      linhaId: a['linha'] == null ? null : 'nit-${a['linha']}',
     );
   }
 
@@ -63,8 +70,9 @@ class Veiculo {
     if ('${v['linha']}' == '0') return null;
     final hora = _numero(v['dataHora']);
     if (hora != null) {
-      final idade = (agora ?? DateTime.now())
-          .difference(DateTime.fromMillisecondsSinceEpoch(hora.toInt()));
+      final idade = (agora ?? DateTime.now()).difference(
+        DateTime.fromMillisecondsSinceEpoch(hora.toInt()),
+      );
       if (idade > const Duration(minutes: 10)) return null;
     }
     final trajeto = '${v['trajeto'] ?? ''}';
@@ -86,7 +94,7 @@ class Veiculo {
 
 /// Lê um número que pode vir como número ou como texto ("-22.9" ou "-22,9").
 double? _numero(Object? valor) => switch (valor) {
-      num n => n.toDouble(),
-      String t => double.tryParse(t.replaceAll(',', '.')),
-      _ => null,
-    };
+  num n => n.toDouble(),
+  String t => double.tryParse(t.replaceAll(',', '.')),
+  _ => null,
+};

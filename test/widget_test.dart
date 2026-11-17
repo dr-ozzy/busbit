@@ -38,16 +38,20 @@ void main() {
   test('ignora BRT sem linha ou com posição antiga', () {
     final agora = DateTime(2026, 11, 16, 12);
     Map<String, dynamic> item(String linha, Duration idade) => {
-          'linha': linha,
-          'latitude': -23.0,
-          'longitude': -43.3,
-          'dataHora': agora.subtract(idade).millisecondsSinceEpoch,
-        };
+      'linha': linha,
+      'latitude': -23.0,
+      'longitude': -43.3,
+      'dataHora': agora.subtract(idade).millisecondsSinceEpoch,
+    };
     expect(Veiculo.doBrtRio(item('0', Duration.zero), agora: agora), isNull);
-    expect(Veiculo.doBrtRio(item('22', const Duration(hours: 1)), agora: agora),
-        isNull);
-    expect(Veiculo.doBrtRio(item('22', const Duration(minutes: 2)), agora: agora),
-        isNotNull);
+    expect(
+      Veiculo.doBrtRio(item('22', const Duration(hours: 1)), agora: agora),
+      isNull,
+    );
+    expect(
+      Veiculo.doBrtRio(item('22', const Duration(minutes: 2)), agora: agora),
+      isNotNull,
+    );
   });
 
   test('ignora item sem posição', () {

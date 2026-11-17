@@ -1,5 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
+import 'dados/tempo_real.dart';
+import 'telas/tela_linhas.dart';
 import 'telas/tela_mapa.dart';
 
 void main() {
@@ -16,9 +18,7 @@ class BusBitApp extends StatelessWidget {
     return MaterialApp(
       title: 'BusBit',
       debugShowCheckedModeBanner: false,
-      theme: ThemeData(
-        colorScheme: ColorScheme.fromSeed(seedColor: _corBase),
-      ),
+      theme: ThemeData(colorScheme: ColorScheme.fromSeed(seedColor: _corBase)),
       darkTheme: ThemeData(
         colorScheme: ColorScheme.fromSeed(
           seedColor: _corBase,
@@ -53,8 +53,32 @@ class Inicio extends StatefulWidget {
   State<Inicio> createState() => _InicioState();
 }
 
-class _InicioState extends State<Inicio> {
+class _InicioState extends State<Inicio> with WidgetsBindingObserver {
   int _aba = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    TempoReal.instancia.iniciar();
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  /// Para de baixar dados quando o app sai da tela, para poupar bateria e
+  /// internet.
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) {
+      TempoReal.instancia.iniciar();
+    } else if (state == AppLifecycleState.paused) {
+      TempoReal.instancia.parar();
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -63,7 +87,9 @@ class _InicioState extends State<Inicio> {
       index: _aba,
       children: [
         const TelaMapa(),
-        for (final d in _destinos.skip(1)) _EmConstrucao(d.rotulo),
+        _EmConstrucao(_destinos[1].rotulo),
+        const TelaLinhas(),
+        for (final d in _destinos.skip(3)) _EmConstrucao(d.rotulo),
       ],
     );
 
