@@ -307,6 +307,20 @@ class _TelaItinerarioState extends State<TelaItinerario> {
                       titulo:
                           'Caminhe ${_o.caminhadaFinalMin} min até o destino',
                     ),
+                    _Passo(
+                      icone: Icons.payments_outlined,
+                      titulo: switch (_o.linha!.tarifa) {
+                        final t? => 'Passagem: ${textoTarifa(t)}',
+                        null => 'Preço da passagem não informado',
+                      },
+                      detalhe: switch (_o.linha!.tarifa) {
+                        final t? => [
+                          ?t.observacao,
+                          'Fonte: ${t.fonte}',
+                        ].join(' · '),
+                        null => null,
+                      },
+                    ),
                   ],
                   if (!_o.aPe)
                     Padding(

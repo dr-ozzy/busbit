@@ -59,6 +59,19 @@ def main(origem, destino):
     z = zipfile.ZipFile(origem)
 
     linhas = {r["route_id"]: r for r in ler(z, "routes.txt")}
+    # Tarifas: preço por linha (fare_rules liga a linha à tarifa).
+    tarifas = {r["fare_id"]: r for r in ler(z, "fare_attributes.txt")}
+    tarifa_da_linha = {}
+    for r in ler(z, "fare_rules.txt"):
+        t = tarifas.get(r["fare_id"])
+        if t and r.get("route_id"):
+            integra = (t.get("transfers") or "0") not in ("", "0")
+            duracao = t.get("transfer_duration") or ""
+            tarifa_da_linha[r["route_id"]] = {
+                "valor": float(t["price"]),
+                "integracao_min": (int(duracao) // 60) if integra and duracao else None,
+                "pagar_antes": t.get("payment_method") == "1",
+            }
     viagens = {r["trip_id"]: r for r in ler(z, "trips.txt")}
 
     # Viagem representativa por (linha, sentido): o traçado mais usado.
@@ -146,6 +159,7 @@ def main(origem, destino):
             "nome": linha["route_long_name"],
             "tipo": "brt" if linha["route_type"] == "702" else "onibus",
             "cor": linha["route_color"] or None,
+            "tarifa": tarifa_da_linha.get(linha_id),
             "sentidos": sentidos,
         })
 

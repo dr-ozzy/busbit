@@ -447,6 +447,24 @@ class _CartaoOpcao extends StatelessWidget {
                 Text(
                   'Desça em ${opcao.desembarque!.nome} e caminhe ${opcao.caminhadaFinalMin} min',
                 ),
+                const SizedBox(height: 4),
+                Row(
+                  children: [
+                    const Icon(Icons.payments_outlined, size: 18),
+                    const SizedBox(width: 6),
+                    Expanded(
+                      child: Text(
+                        switch (opcao.linha!.tarifa) {
+                          final t? => 'Passagem: ${textoTarifa(t)}',
+                          null => 'Preço da passagem não informado',
+                        },
+                        style: tema.textTheme.bodyMedium?.copyWith(
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
               ],
             ],
           ),

@@ -178,6 +178,21 @@ class _TelaLinhaState extends State<TelaLinha> {
                   },
                 ),
               ),
+              if (_linha.tarifa case final t?)
+                ListTile(
+                  dense: true,
+                  leading: const Icon(Icons.payments_outlined),
+                  title: Text('Passagem: ${textoTarifa(t)}'),
+                  subtitle: Text(
+                    [?t.observacao, 'Fonte: ${t.fonte}'].join(' · '),
+                  ),
+                )
+              else
+                const ListTile(
+                  dense: true,
+                  leading: Icon(Icons.payments_outlined),
+                  title: Text('Preço da passagem não informado pela fonte'),
+                ),
               const TabBar(
                 tabs: [
                   Tab(text: 'Paradas'),

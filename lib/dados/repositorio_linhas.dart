@@ -144,6 +144,15 @@ List<Linha> lerRio(List<int> gz) {
           _ => null,
         },
         fonte: fonteRio,
+        tarifa: switch (l['tarifa']) {
+          Map t => Tarifa(
+            valor: (t['valor'] as num).toDouble(),
+            integracaoMin: (t['integracao_min'] as num?)?.toInt(),
+            pagarAntes: t['pagar_antes'] == true,
+            fonte: 'MOBILIDADE.RIO (GTFS)',
+          ),
+          _ => null,
+        },
         sentidos: [
           for (final s in l['sentidos'] as List)
             Sentido(
@@ -225,6 +234,7 @@ List<Linha> lerNiteroi(String rotasJson, String paradasJson) {
         cidade: Cidade.niteroi,
         tipo: TipoLinha.onibus,
         fonte: fonteNiteroi,
+        tarifa: tarifaNiteroi,
         sentidos: sentidos,
       ),
     );

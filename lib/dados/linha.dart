@@ -78,6 +78,66 @@ class Sentido {
   }
 }
 
+/// Preço da passagem de uma linha.
+class Tarifa {
+  const Tarifa({
+    required this.valor,
+    required this.fonte,
+    this.valorBilheteUnico,
+    this.integracaoMin,
+    this.pagarAntes = false,
+    this.observacao,
+  });
+
+  /// Valor cheio (em dinheiro), em reais.
+  final double valor;
+
+  /// Valor com bilhete eletrônico, quando diferente do valor cheio.
+  final double? valorBilheteUnico;
+
+  /// Minutos em que uma troca de ônibus não paga nova passagem (integração).
+  final int? integracaoMin;
+
+  /// Paga na estação, antes de embarcar (BRT).
+  final bool pagarAntes;
+
+  final String fonte;
+  final String? observacao;
+
+  /// Menor valor possível (com bilhete, quando houver).
+  double get menorValor => valorBilheteUnico ?? valor;
+}
+
+/// "R$ 5,00".
+String reais(double v) {
+  final c = (v * 100).round();
+  return 'R\$ ${c ~/ 100},${(c % 100).toString().padLeft(2, '0')}';
+}
+
+/// Texto curto do preço, para mostrar na tela.
+String textoTarifa(Tarifa t) {
+  final partes = <String>[
+    if (t.valorBilheteUnico case final b?)
+      '${reais(b)} com Bilhete Único · ${reais(t.valor)} em dinheiro'
+    else
+      reais(t.valor),
+    if (t.integracaoMin case final m?)
+      'integração: 1 troca em até ${m ~/ 60 > 0 && m % 60 == 0 ? '${m ~/ 60} h' : '$m min'}',
+    if (t.pagarAntes) 'pago na estação',
+  ];
+  return partes.join(' · ');
+}
+
+/// Tarifa dos ônibus municipais de Niterói. Digitada a partir da página oficial da
+/// Prefeitura de Niterói publicada em 04/07/2025 (vigente desde 06/07/2025): R$ 5,60
+/// em dinheiro e R$ 4,45 com o Bilhete Único Municipal. Conferir a cada versão.
+const tarifaNiteroi = Tarifa(
+  valor: 5.60,
+  valorBilheteUnico: 4.45,
+  fonte: 'Prefeitura de Niterói (página de 04/07/2025)',
+  observacao: 'Valores de julho de 2025',
+);
+
 class Linha {
   Linha({
     required this.id,
@@ -88,7 +148,10 @@ class Linha {
     required this.sentidos,
     required this.fonte,
     this.cor,
+    this.tarifa,
   });
+
+  final Tarifa? tarifa;
 
   final String id;
   final String numero;
