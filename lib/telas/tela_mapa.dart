@@ -6,6 +6,7 @@ import '../dados/linha.dart';
 import '../dados/localizacao.dart';
 import '../dados/nitbike.dart';
 import '../dados/repositorio_linhas.dart';
+import '../dados/taxi.dart';
 import '../dados/tempo_real.dart';
 import '../dados/veiculo.dart';
 import 'componentes_mapa.dart';
@@ -42,11 +43,16 @@ class _TelaMapaState extends State<TelaMapa> {
   int _sentido = 0;
   bool _mostrarParadas = true;
   bool _mostrarNitBike = true;
+  bool _mostrarTaxi = true;
+  List<PontoTaxi> _taxis = const [];
 
   @override
   void initState() {
     super.initState();
     FonteNitBike.instancia.comecarAUsar();
+    PontosTaxi.instancia.pontos().then((t) {
+      if (mounted) setState(() => _taxis = t);
+    });
     RepositorioLinhas.instancia.paradas().then((p) {
       if (mounted) setState(() => _todasParadas = p.values.toList());
     });
@@ -127,6 +133,35 @@ class _TelaMapaState extends State<TelaMapa> {
     } finally {
       if (mounted) setState(() => _localizando = false);
     }
+  }
+
+  void _abrirTaxi(PontoTaxi t) {
+    showModalBottomSheet<void>(
+      context: context,
+      showDragHandle: true,
+      builder: (context) => SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(24, 0, 24, 24),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                t.nome.isEmpty ? 'Ponto de táxi' : t.nome,
+                style: Theme.of(context).textTheme.headlineSmall,
+              ),
+              const SizedBox(height: 12),
+              const Text(
+                'Ponto cadastrado por voluntários no OpenStreetMap. A lista de '
+                'pontos pode estar incompleta e não mostra se há carros no local.',
+              ),
+              const SizedBox(height: 12),
+              Text(fonteTaxi, style: Theme.of(context).textTheme.bodySmall),
+            ],
+          ),
+        ),
+      ),
+    );
   }
 
   void _abrirNitBike(EstacaoNitBike e) {
@@ -246,6 +281,25 @@ class _TelaMapaState extends State<TelaMapa> {
                     ],
                   ),
                 ] else ...[
+                  if (_mostrarTaxi)
+                    MarkerLayer(
+                      markers: [
+                        for (final t in _taxis)
+                          Marker(
+                            point: t.posicao,
+                            width: perto ? 30 : 12,
+                            height: perto ? 30 : 12,
+                            child: Semantics(
+                              button: true,
+                              label: 'Ponto de táxi ${t.nome}',
+                              child: GestureDetector(
+                                onTap: () => _abrirTaxi(t),
+                                child: _SeloTaxi(perto: perto),
+                              ),
+                            ),
+                          ),
+                      ],
+                    ),
                   if (_mostrarNitBike)
                     MarkerLayer(
                       markers: [
@@ -385,6 +439,13 @@ class _TelaMapaState extends State<TelaMapa> {
                                 onSelected: (v) =>
                                     setState(() => _mostrarNitBike = v),
                               ),
+                              FilterChip(
+                                avatar: const Icon(Icons.local_taxi, size: 18),
+                                label: const Text('Táxi'),
+                                selected: _mostrarTaxi,
+                                onSelected: (v) =>
+                                    setState(() => _mostrarTaxi = v),
+                              ),
                             ],
                     ),
                     if (linha == null && _mostrarParadas && zoomBaixo)
@@ -423,7 +484,7 @@ class _TelaMapaState extends State<TelaMapa> {
               child: CreditosMapa(
                 dados: linha != null
                     ? 'Linha: ${linha.fonte}'
-                    : 'Pontos: Gêmeo Niterói, MOBILIDADE.RIO · $fonteNitBike',
+                    : 'Pontos: Gêmeo Niterói, MOBILIDADE.RIO · $fonteNitBike · $fonteTaxi',
               ),
             ),
           ],
@@ -460,6 +521,23 @@ class _TelaMapaState extends State<TelaMapa> {
         ),
       ),
     ),
+  );
+}
+
+class _SeloTaxi extends StatelessWidget {
+  const _SeloTaxi({required this.perto});
+  final bool perto;
+
+  @override
+  Widget build(BuildContext context) => DecoratedBox(
+    decoration: BoxDecoration(
+      color: const Color(0xFFFBC02D),
+      shape: BoxShape.circle,
+      border: Border.all(color: Colors.black87, width: perto ? 2 : 1.5),
+    ),
+    child: perto
+        ? const Icon(Icons.local_taxi, size: 16, color: Colors.black87)
+        : null,
   );
 }
 

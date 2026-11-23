@@ -3,7 +3,9 @@ import 'package:url_launcher/url_launcher.dart';
 
 import '../dados/busca_enderecos.dart';
 import '../dados/lugares.dart';
+import '../dados/nitbike.dart';
 import '../dados/repositorio_linhas.dart';
+import '../dados/taxi.dart';
 
 /// Aba "Mais": NitBike (em construção), Sobre e limpeza dos dados guardados.
 class TelaMais extends StatelessWidget {
@@ -98,6 +100,16 @@ class TelaSobre extends StatelessWidget {
             fonte(
               '© colaboradores do OpenStreetMap (ODbL)',
               'Mapa de fundo',
+              'https://www.openstreetmap.org/copyright',
+            ),
+            fonte(
+              fonteNitBike,
+              'Estações NitBike, bicicletas e vagas livres',
+              'https://gemeo.niteroi.rj.gov.br/',
+            ),
+            fonte(
+              fonteTaxi,
+              'Pontos de táxi (cadastro de voluntários; pode estar incompleto)',
               'https://www.openstreetmap.org/copyright',
             ),
             fonte(
