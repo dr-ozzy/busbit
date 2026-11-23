@@ -6,7 +6,9 @@ import 'package:material_ui/material_ui.dart';
 import 'dados/avisos_chegada.dart';
 
 import 'dados/tempo_real.dart';
+import 'telas/tela_inicio.dart';
 import 'telas/tela_linhas.dart';
+import 'telas/tela_mais.dart';
 import 'telas/tela_mapa.dart';
 
 /// Permite mostrar avisos em qualquer tela.
@@ -47,11 +49,11 @@ class _Destino {
 }
 
 const _destinos = [
+  _Destino('Início', Icons.home_outlined, Icons.home),
   _Destino('Mapa', Icons.map_outlined, Icons.map),
-  _Destino('Viagem', Icons.directions_outlined, Icons.directions),
   _Destino('Linhas', Icons.directions_bus_outlined, Icons.directions_bus),
   _Destino('Barcas', Icons.directions_boat_outlined, Icons.directions_boat),
-  _Destino('Favoritos', Icons.star_outline, Icons.star),
+  _Destino('Mais', Icons.menu, Icons.menu_open),
 ];
 
 /// Estrutura com as 5 abas. Em telas largas (tablet) a barra fica na lateral.
@@ -127,10 +129,11 @@ class _InicioState extends State<Inicio> with WidgetsBindingObserver {
     final conteudo = IndexedStack(
       index: _aba,
       children: [
+        const TelaInicio(),
         const TelaMapa(),
-        _EmConstrucao(_destinos[1].rotulo),
         const TelaLinhas(),
-        for (final d in _destinos.skip(3)) _EmConstrucao(d.rotulo),
+        _EmConstrucao(_destinos[3].rotulo),
+        const TelaMais(),
       ],
     );
 

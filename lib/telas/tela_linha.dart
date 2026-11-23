@@ -2,6 +2,7 @@ import 'package:flutter_map/flutter_map.dart';
 import 'package:latlong2/latlong.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../dados/favoritos.dart';
 import '../dados/linha.dart';
 import '../dados/tempo_real.dart';
 import 'componentes_mapa.dart';
@@ -47,6 +48,21 @@ class _TelaLinhaState extends State<TelaLinha> {
       length: 2,
       child: Scaffold(
         appBar: AppBar(
+          actions: [
+            ListenableBuilder(
+              listenable: Favoritos.instancia,
+              builder: (context, _) {
+                final fav = Favoritos.instancia.ehLinhaFavorita(_linha.id);
+                return IconButton(
+                  tooltip: fav
+                      ? 'Tirar dos favoritos'
+                      : 'Adicionar aos favoritos',
+                  icon: Icon(fav ? Icons.star : Icons.star_outline),
+                  onPressed: () => Favoritos.instancia.alternarLinha(_linha.id),
+                );
+              },
+            ),
+          ],
           title: Row(
             children: [
               SeloLinha(linha: _linha),

@@ -1,0 +1,134 @@
+import 'package:material_ui/material_ui.dart';
+import 'package:url_launcher/url_launcher.dart';
+
+import '../dados/busca_enderecos.dart';
+import '../dados/lugares.dart';
+import '../dados/repositorio_linhas.dart';
+
+/// Aba "Mais": NitBike (em construção), Sobre e limpeza dos dados guardados.
+class TelaMais extends StatelessWidget {
+  const TelaMais({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    return SafeArea(
+      child: ListView(
+        children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
+            child: Text(
+              'Mais',
+              style: Theme.of(context).textTheme.headlineSmall,
+            ),
+          ),
+          const ListTile(
+            leading: Icon(Icons.pedal_bike),
+            title: Text('NitBike'),
+            subtitle: Text('Estações, bicicletas e vagas · em construção'),
+            enabled: false,
+          ),
+          ListTile(
+            leading: const Icon(Icons.info_outline),
+            title: const Text('Sobre o BusBit'),
+            subtitle: const Text('Fontes dos dados, licença e privacidade'),
+            trailing: const Icon(Icons.chevron_right),
+            onTap: () => Navigator.of(
+              context,
+            ).push(MaterialPageRoute<void>(builder: (_) => const TelaSobre())),
+          ),
+          ListTile(
+            leading: const Icon(Icons.history_toggle_off),
+            title: const Text('Apagar destinos recentes'),
+            onTap: () async {
+              await LugaresSalvos.instancia.limparRecentes();
+              if (context.mounted) {
+                ScaffoldMessenger.of(context).showSnackBar(
+                  const SnackBar(content: Text('Destinos recentes apagados.')),
+                );
+              }
+            },
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Sobre: fontes de todos os dados, licença e privacidade.
+class TelaSobre extends StatelessWidget {
+  const TelaSobre({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final tema = Theme.of(context);
+    Widget titulo(String t) => Padding(
+      padding: const EdgeInsets.fromLTRB(16, 20, 16, 4),
+      child: Text(t, style: tema.textTheme.titleMedium),
+    );
+    Widget fonte(String nome, String uso, String endereco) => ListTile(
+      title: Text(nome),
+      subtitle: Text(uso),
+      trailing: const Icon(Icons.open_in_new, size: 18),
+      onTap: () => launchUrl(Uri.parse(endereco)),
+    );
+    return Scaffold(
+      appBar: AppBar(title: const Text('Sobre o BusBit')),
+      body: SafeArea(
+        top: false,
+        child: ListView(
+          children: [
+            const Padding(
+              padding: EdgeInsets.all(16),
+              child: Text(
+                'App livre de transporte público para Niterói e Rio de Janeiro. '
+                'Sem propaganda, sem conta e sem rastreadores.',
+              ),
+            ),
+            titulo('Fontes dos dados'),
+            fonte(
+              fonteNiteroi,
+              'Ônibus de Niterói ao vivo, linhas e paradas',
+              'https://gemeo.niteroi.rj.gov.br/',
+            ),
+            fonte(
+              fonteRio,
+              'Ônibus e BRT do Rio: linhas, paradas, horários e posição ao vivo',
+              'https://dados.mobilidade.rio/',
+            ),
+            fonte(
+              '© colaboradores do OpenStreetMap (ODbL)',
+              'Mapa de fundo',
+              'https://www.openstreetmap.org/copyright',
+            ),
+            fonte(
+              fonteEnderecos,
+              'Busca de endereços',
+              'https://nominatim.org/',
+            ),
+            titulo('Privacidade'),
+            const Padding(
+              padding: EdgeInsets.symmetric(horizontal: 16),
+              child: Text(
+                '• O BusBit não coleta nem envia dados seus.\n'
+                '• Favoritos, Casa, Trabalho e destinos recentes ficam só neste celular.\n'
+                '• Ao buscar um endereço, só o texto digitado é enviado ao Nominatim '
+                '(OpenStreetMap), e só quando você pede a busca.\n'
+                '• O mapa é baixado dos servidores do OpenStreetMap, que recebem as '
+                'áreas do mapa que você vê.\n'
+                '• A posição dos ônibus vem das prefeituras de Niterói e do Rio.',
+              ),
+            ),
+            titulo('Licença'),
+            const Padding(
+              padding: EdgeInsets.fromLTRB(16, 0, 16, 24),
+              child: Text(
+                'Código livre sob a licença GPL-3.0 ou posterior. As estimativas de '
+                'chegada são calculadas pelo app e podem diferir do horário real.',
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
