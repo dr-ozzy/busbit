@@ -1,8 +1,16 @@
+import 'dart:async';
+
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
+
+import 'dados/avisos_chegada.dart';
 
 import 'dados/tempo_real.dart';
 import 'telas/tela_linhas.dart';
 import 'telas/tela_mapa.dart';
+
+/// Permite mostrar avisos em qualquer tela.
+final mensageiro = GlobalKey<ScaffoldMessengerState>();
 
 void main() {
   runApp(const BusBitApp());
@@ -17,6 +25,7 @@ class BusBitApp extends StatelessWidget {
   Widget build(BuildContext context) {
     return MaterialApp(
       title: 'BusBit',
+      scaffoldMessengerKey: mensageiro,
       debugShowCheckedModeBanner: false,
       theme: ThemeData(colorScheme: ColorScheme.fromSeed(seedColor: _corBase)),
       darkTheme: ThemeData(
@@ -55,18 +64,50 @@ class Inicio extends StatefulWidget {
 
 class _InicioState extends State<Inicio> with WidgetsBindingObserver {
   int _aba = 0;
+  StreamSubscription<AvisoDisparado>? _avisos;
 
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     TempoReal.instancia.iniciar();
+    _avisos = AvisosChegada.instancia.disparos.listen(_mostrarAviso);
   }
 
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
+    _avisos?.cancel();
     super.dispose();
+  }
+
+  /// Aviso "sua linha está chegando": vibra, toca o som do sistema e mostra uma
+  /// faixa no alto da tela até a pessoa fechar.
+  void _mostrarAviso(AvisoDisparado aviso) {
+    HapticFeedback.vibrate();
+    SystemSound.play(SystemSoundType.alert);
+    final linha = aviso.pedido.passagem.linha;
+    final quando = aviso.minutos <= 1
+        ? 'está chegando'
+        : 'chega em cerca de ${aviso.minutos} min';
+    final m = mensageiro.currentState;
+    if (m == null) return;
+    m.hideCurrentMaterialBanner();
+    m.showMaterialBanner(
+      MaterialBanner(
+        leading: const Icon(Icons.notifications_active),
+        content: Text(
+          'Linha ${linha.numero} $quando em ${aviso.pedido.nomeParada}.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () =>
+                mensageiro.currentState?.hideCurrentMaterialBanner(),
+            child: const Text('Fechar'),
+          ),
+        ],
+      ),
+    );
   }
 
   /// Para de baixar dados quando o app sai da tela, para poupar bateria e

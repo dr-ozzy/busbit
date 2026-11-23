@@ -6,6 +6,7 @@ import '../dados/linha.dart';
 import '../dados/tempo_real.dart';
 import 'componentes_mapa.dart';
 import 'tela_linhas.dart';
+import 'tela_parada.dart';
 
 /// Detalhe de uma linha: traçado no mapa, ônibus ao vivo, paradas e horários.
 class TelaLinha extends StatefulWidget {
@@ -225,7 +226,13 @@ class _ListaParadas extends StatelessWidget {
           ),
         ),
         title: Text(paradas[i].nome),
-        onTap: () => aoTocar(paradas[i]),
+        subtitle: const Text('Toque para ver as próximas chegadas'),
+        trailing: IconButton(
+          tooltip: 'Mostrar no mapa',
+          icon: const Icon(Icons.place_outlined),
+          onPressed: () => aoTocar(paradas[i]),
+        ),
+        onTap: () => abrirParada(context, paradas[i].id),
       ),
     );
   }

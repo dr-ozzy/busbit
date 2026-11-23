@@ -1,5 +1,7 @@
 import 'package:latlong2/latlong.dart';
 
+import 'geometria.dart';
+
 enum Cidade {
   niteroi('Niterói'),
   rio('Rio');
@@ -42,7 +44,7 @@ class Janela {
 }
 
 class Sentido {
-  const Sentido({
+  Sentido({
     required this.destino,
     required this.tracado,
     required this.paradas,
@@ -53,6 +55,27 @@ class Sentido {
   final List<LatLng> tracado;
   final List<Parada> paradas;
   final Map<TipoDia, List<Janela>> horarios;
+
+  /// Medidor de posições ao longo do traçado, criado só quando usado.
+  late final medidor = MedidorTracado(tracado);
+
+  /// Posição (metros desde o início do traçado) de cada parada, na mesma ordem.
+  late final List<double> posicaoParadas = [
+    for (final p in paradas) medidor.projetar(p.posicao).posicao,
+  ];
+
+  /// Janela de horário que vale no momento, ou nula se a linha não circula.
+  Janela? janelaAgora(DateTime agora) {
+    final lista = horarios[TipoDia.de(agora)] ?? const <Janela>[];
+    final m = agora.hour * 60 + agora.minute;
+    for (final j in lista) {
+      if ((m >= j.inicio && m < j.fim) ||
+          (m + 1440 >= j.inicio && m + 1440 < j.fim)) {
+        return j;
+      }
+    }
+    return null;
+  }
 }
 
 class Linha {

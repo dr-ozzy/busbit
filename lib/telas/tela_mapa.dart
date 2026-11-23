@@ -3,9 +3,11 @@ import 'package:latlong2/latlong.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../dados/fontes_tempo_real.dart';
+import '../dados/repositorio_linhas.dart';
 import '../dados/tempo_real.dart';
 import '../dados/veiculo.dart';
 import 'componentes_mapa.dart';
+import 'tela_parada.dart';
 
 /// Tela inicial: mapa com os ônibus de Niterói e do Rio em tempo real.
 class TelaMapa extends StatefulWidget {
@@ -23,6 +25,41 @@ class _TelaMapaState extends State<TelaMapa> {
   bool _mostrarBrt = true;
   bool _mostrarOnibusRio = true;
 
+  /// Paradas só aparecem com o mapa aproximado, para não poluir a tela.
+  static const _zoomParadas = 15.5;
+  static const _maxParadasVisiveis = 300;
+  List<IndiceParada> _todasParadas = const [];
+  MapCamera? _camera;
+
+  @override
+  void initState() {
+    super.initState();
+    RepositorioLinhas.instancia.paradas().then((p) {
+      if (mounted) setState(() => _todasParadas = p.values.toList());
+    });
+  }
+
+  void _aoMoverMapa(MapCamera camera, bool _) {
+    final antes = _camera;
+    _camera = camera;
+    final mostravaAntes = (antes?.zoom ?? 0) >= _zoomParadas;
+    if (camera.zoom >= _zoomParadas || mostravaAntes) setState(() {});
+  }
+
+  List<IndiceParada> _paradasVisiveis() {
+    final c = _camera;
+    if (c == null || c.zoom < _zoomParadas) return const [];
+    final limites = c.visibleBounds;
+    final saida = <IndiceParada>[];
+    for (final p in _todasParadas) {
+      if (limites.contains(p.parada.posicao)) {
+        saida.add(p);
+        if (saida.length >= _maxParadasVisiveis) break;
+      }
+    }
+    return saida;
+  }
+
   @override
   Widget build(BuildContext context) {
     return ListenableBuilder(
@@ -37,14 +74,48 @@ class _TelaMapaState extends State<TelaMapa> {
         return Stack(
           children: [
             FlutterMap(
-              options: const MapOptions(
+              options: MapOptions(
                 initialCenter: _centroInicial,
                 initialZoom: 12,
                 minZoom: 9,
                 maxZoom: 18,
+                onPositionChanged: _aoMoverMapa,
               ),
               children: [
                 camadaMapaBase(),
+                MarkerLayer(
+                  markers: [
+                    for (final p in _paradasVisiveis())
+                      Marker(
+                        point: p.parada.posicao,
+                        width: 28,
+                        height: 28,
+                        child: Semantics(
+                          button: true,
+                          label: 'Parada ${p.parada.nome}',
+                          child: GestureDetector(
+                            onTap: () => abrirParada(context, p.parada.id),
+                            child: Center(
+                              child: Container(
+                                width: 14,
+                                height: 14,
+                                decoration: BoxDecoration(
+                                  color: Colors.white,
+                                  shape: BoxShape.circle,
+                                  border: Border.all(
+                                    color: Theme.of(context)
+                                        .colorScheme
+                                        .primary,
+                                    width: 3,
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                  ],
+                ),
                 MarkerLayer(
                   markers: [
                     for (final v in visiveis) marcadorVeiculo(context, v),

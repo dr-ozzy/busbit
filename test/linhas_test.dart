@@ -1,6 +1,8 @@
 import 'dart:io';
 
+import 'package:busbit/dados/chegadas.dart';
 import 'package:busbit/dados/linha.dart';
+import 'package:busbit/dados/veiculo.dart';
 import 'package:busbit/dados/repositorio_linhas.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:latlong2/latlong.dart';
@@ -53,5 +55,81 @@ void main() {
     expect(horaMinuto(1500), '01:00');
     expect(semAcentos('Niterói Conceição'), 'Niteroi Conceicao');
     expect(TipoDia.de(DateTime(2026, 11, 15)), TipoDia.domingo);
+  });
+
+  group('próximas chegadas', () {
+    // Traçado reto de ~2 km para leste, com uma parada no meio.
+    final parada = Parada(
+      id: 'p',
+      nome: 'meio',
+      posicao: const LatLng(-22.9, -43.09),
+    );
+    Linha linha({Map<TipoDia, List<Janela>> horarios = const {}}) => Linha(
+      id: 'nit-1',
+      numero: '1',
+      nome: 'Teste',
+      cidade: Cidade.niteroi,
+      tipo: TipoLinha.onibus,
+      fonte: 'teste',
+      sentidos: [
+        Sentido(
+          destino: 'Ida',
+          tracado: const [LatLng(-22.9, -43.1), LatLng(-22.9, -43.08)],
+          paradas: [parada],
+          horarios: horarios,
+        ),
+      ],
+    );
+    Veiculo onibus(double lon, {String? sentido}) => Veiculo(
+      id: 'v$lon',
+      linha: '1',
+      nomeLinha: 'Teste',
+      posicao: LatLng(-22.9, lon),
+      fonte: FonteVeiculo.niteroi,
+      sentido: sentido,
+      linhaId: 'nit-1',
+    );
+
+    test(
+      'ônibus antes da parada dá minutos ao vivo; o que já passou é ignorado',
+      () {
+        final l = linha();
+        final passagem = indexarParadas([l])['p']!.passagens.single;
+        // ~1 km antes da parada a 250 m/min = 5 min; outro já passou.
+        final c = calcularChegadas(
+          [passagem],
+          (_) => [onibus(-43.0997, sentido: 'Ida'), onibus(-43.085)],
+          DateTime(2026, 11, 23, 12),
+        ).single;
+        expect(c.confianca, Confianca.aoVivo);
+        expect(c.minutos.single, inInclusiveRange(4, 5));
+      },
+    );
+
+    test('sentido diferente não conta', () {
+      final passagem = indexarParadas([linha()])['p']!.passagens.single;
+      final c = calcularChegadas(
+        [passagem],
+        (_) => [onibus(-43.0997, sentido: 'Volta')],
+        DateTime(2026, 11, 23, 12),
+      ).single;
+      expect(c.confianca, Confianca.semHorario);
+    });
+
+    test('sem ônibus ao vivo, usa a tabela', () {
+      final l = linha(
+        horarios: {
+          TipoDia.util: const [Janela(600, 780, 8)],
+        },
+      );
+      final passagem = indexarParadas([l])['p']!.passagens.single;
+      final c = calcularChegadas(
+        [passagem],
+        (_) => const [],
+        DateTime(2026, 11, 23, 12),
+      ).single;
+      expect(c.confianca, Confianca.tabela);
+      expect(c.intervalo, 8);
+    });
   });
 }

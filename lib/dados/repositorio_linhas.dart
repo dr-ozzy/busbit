@@ -1,7 +1,6 @@
 import 'dart:convert';
 import 'dart:io';
 import 'dart:isolate';
-import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart' show debugPrint;
 import 'package:flutter/services.dart' show rootBundle;
@@ -9,6 +8,7 @@ import 'package:http/http.dart' as http;
 import 'package:latlong2/latlong.dart';
 import 'package:path_provider/path_provider.dart';
 
+import 'geometria.dart';
 import 'linha.dart';
 
 const fonteNiteroi = 'Gêmeo Digital de Niterói / SIGeo Niterói';
@@ -26,7 +26,16 @@ class RepositorioLinhas {
   Future<List<Linha>> linhas() => _linhas ??= _carregar();
 
   /// Tenta de novo depois de uma falha.
-  Future<List<Linha>> recarregar() => _linhas = _carregar();
+  Future<List<Linha>> recarregar() {
+    _paradas = null;
+    return _linhas = _carregar();
+  }
+
+  Future<Map<String, IndiceParada>>? _paradas;
+
+  /// Todas as paradas, com as linhas que passam em cada uma.
+  Future<Map<String, IndiceParada>> paradas() =>
+      _paradas ??= linhas().then(indexarParadas);
 
   Future<List<Linha>> _carregar() async {
     final resultados = await Future.wait([_rio(), _niteroi()]);
@@ -257,39 +266,46 @@ String nomeCurtoParada(String endereco) {
 
 /// Paradas a até 30 m do traçado, na ordem em que o ônibus passa por elas.
 List<Parada> paradasNoTracado(List<LatLng> tracado, List<Parada> paradas) {
-  final lat0 = tracado.first.latitude * math.pi / 180;
-  final kx = 111320 * math.cos(lat0);
-  const ky = 110540.0;
-  // Comprimento acumulado de cada vértice.
-  final acumulado = <double>[0];
-  for (var i = 1; i < tracado.length; i++) {
-    final dx = (tracado[i].longitude - tracado[i - 1].longitude) * kx;
-    final dy = (tracado[i].latitude - tracado[i - 1].latitude) * ky;
-    acumulado.add(acumulado.last + math.sqrt(dx * dx + dy * dy));
-  }
+  final medidor = MedidorTracado(tracado);
   final achadas = <(double, Parada)>[];
   for (final p in paradas) {
-    var melhor = double.infinity;
-    var posicao = 0.0;
-    for (var i = 1; i < tracado.length; i++) {
-      final ax = tracado[i - 1].longitude * kx,
-          ay = tracado[i - 1].latitude * ky;
-      final bx = tracado[i].longitude * kx, by = tracado[i].latitude * ky;
-      final px = p.posicao.longitude * kx, py = p.posicao.latitude * ky;
-      final vx = bx - ax, vy = by - ay;
-      final comp2 = vx * vx + vy * vy;
-      final t = comp2 == 0
-          ? 0.0
-          : (((px - ax) * vx + (py - ay) * vy) / comp2).clamp(0.0, 1.0);
-      final dx = ax + t * vx - px, dy = ay + t * vy - py;
-      final d = math.sqrt(dx * dx + dy * dy);
-      if (d < melhor) {
-        melhor = d;
-        posicao = acumulado[i - 1] + t * math.sqrt(comp2);
-      }
+    final proj = medidor.projetar(p.posicao);
+    if (proj.distancia <= _distanciaParadaMetros) {
+      achadas.add((proj.posicao, p));
     }
-    if (melhor <= _distanciaParadaMetros) achadas.add((posicao, p));
   }
   achadas.sort((a, b) => a.$1.compareTo(b.$1));
   return [for (final a in achadas) a.$2];
+}
+
+/// Uma linha passando por uma parada: qual sentido e qual posição na lista.
+class Passagem {
+  const Passagem(this.linha, this.sentido, this.ordem);
+  final Linha linha;
+  final int sentido;
+  final int ordem;
+
+  Sentido get dadosSentido => linha.sentidos[sentido];
+}
+
+class IndiceParada {
+  IndiceParada(this.parada);
+  final Parada parada;
+  final passagens = <Passagem>[];
+}
+
+Map<String, IndiceParada> indexarParadas(List<Linha> linhas) {
+  final indice = <String, IndiceParada>{};
+  for (final l in linhas) {
+    for (var s = 0; s < l.sentidos.length; s++) {
+      final paradas = l.sentidos[s].paradas;
+      for (var i = 0; i < paradas.length; i++) {
+        indice
+            .putIfAbsent(paradas[i].id, () => IndiceParada(paradas[i]))
+            .passagens
+            .add(Passagem(l, s, i));
+      }
+    }
+  }
+  return indice;
 }
