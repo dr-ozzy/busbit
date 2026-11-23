@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 import 'package:latlong2/latlong.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'barcas.dart';
 import 'chegadas.dart';
 import 'linha.dart';
 import 'repositorio_linhas.dart';
@@ -48,8 +49,8 @@ class PreferenciasViagem extends ChangeNotifier {
   }
 }
 
-/// Uma opção de trajeto: a pé até a parada, um ônibus, a pé até o destino.
-/// Quando [passagem] é nula, a opção é ir a pé.
+/// Uma opção de trajeto: a pé até a parada, um ônibus (ou uma barca), a pé até o
+/// destino. Sem [passagem] e sem [barca], a opção é ir a pé.
 class OpcaoViagem {
   const OpcaoViagem({
     required this.origem,
@@ -60,7 +61,18 @@ class OpcaoViagem {
     this.caminhadaFinalMin = 0,
     this.viagemMin = 0,
     this.espera,
+    this.barca,
+    this.barcaSaiDeA = true,
+    this.saidaBarca,
   });
+
+  /// Linha de barca (quando a opção é por barca, em vez de ônibus).
+  final LinhaBarca? barca;
+  final bool barcaSaiDeA;
+
+  /// Primeira saída que dá tempo de pegar depois da caminhada; nula se não há mais
+  /// barcas hoje.
+  final SaidaBarca? saidaBarca;
 
   final LatLng origem;
   final LatLng destino;
@@ -73,7 +85,8 @@ class OpcaoViagem {
   /// Chegada do ônibus na parada de embarque (com o nível de confiança).
   final Chegada? espera;
 
-  bool get aPe => passagem == null;
+  bool get aPe => passagem == null && barca == null;
+  bool get porBarca => barca != null;
   Linha? get linha => passagem?.linha;
   Sentido? get sentido => passagem?.dadosSentido;
   Parada? get embarque =>
@@ -86,6 +99,11 @@ class OpcaoViagem {
   /// Minutos de espera usados na soma: ao vivo, o tempo até o ônibus chegar (mas
   /// nunca menos que a caminhada até a parada); pela tabela, metade do intervalo.
   int? get esperaMin {
+    if (barca != null) {
+      final s = saidaBarca;
+      if (s == null) return null;
+      return math.max(0, minutosAte(s, DateTime.now()) - caminhadaInicialMin);
+    }
     final e = espera;
     if (e == null) return aPe ? 0 : null;
     return switch (e.confianca) {
@@ -196,6 +214,31 @@ List<OpcaoViagem> planejarViagem({
         espera: calcularChegadas([o.passagem!], veiculosDaLinha, quando).first,
       ),
   ];
+
+  // Barcas: a pé até uma estação, barca, a pé até o destino.
+  for (final l in linhasBarca) {
+    for (final deA in const [true, false]) {
+      final ida = minutosAPe(origem, l.origem(deA).posicao, vel);
+      final volta = minutosAPe(l.destino(deA).posicao, destino, vel);
+      if (ida > maxMin || volta > maxMin) continue;
+      final saida = l
+          .proximas(deA, quando, quantas: 20)
+          .where((s) => minutosAte(s, quando) >= ida)
+          .firstOrNull;
+      comEspera.add(
+        OpcaoViagem(
+          origem: origem,
+          destino: destino,
+          caminhadaInicialMin: ida,
+          caminhadaFinalMin: volta,
+          viagemMin: l.travessiaMin,
+          barca: l,
+          barcaSaiDeA: deA,
+          saidaBarca: saida,
+        ),
+      );
+    }
+  }
 
   final aPe = minutosAPe(origem, destino, vel);
   if (aPe <= maxMin * 2) {

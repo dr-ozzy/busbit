@@ -2,6 +2,7 @@ import 'package:flutter_map/flutter_map.dart';
 import 'package:latlong2/latlong.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../dados/barcas.dart';
 import '../dados/linha.dart';
 import '../dados/localizacao.dart';
 import '../dados/nitbike.dart';
@@ -10,6 +11,7 @@ import '../dados/taxi.dart';
 import '../dados/tempo_real.dart';
 import '../dados/veiculo.dart';
 import 'componentes_mapa.dart';
+import 'tela_barcas.dart';
 import 'tela_linha.dart';
 import 'tela_linhas.dart';
 import 'tela_parada.dart';
@@ -44,6 +46,7 @@ class _TelaMapaState extends State<TelaMapa> {
   bool _mostrarParadas = true;
   bool _mostrarNitBike = true;
   bool _mostrarTaxi = true;
+  bool _mostrarBarcas = true;
   List<PontoTaxi> _taxis = const [];
 
   @override
@@ -334,6 +337,25 @@ class _TelaMapaState extends State<TelaMapa> {
                         ),
                     ],
                   ),
+                  if (_mostrarBarcas)
+                    MarkerLayer(
+                      markers: [
+                        for (final e in estacoesBarca)
+                          Marker(
+                            point: e.posicao,
+                            width: 34,
+                            height: 34,
+                            child: Semantics(
+                              button: true,
+                              label: 'Estação de barcas ${e.nome}',
+                              child: GestureDetector(
+                                onTap: () => mostrarEstacaoBarca(context, e),
+                                child: const SeloBarca(),
+                              ),
+                            ),
+                          ),
+                      ],
+                    ),
                 ],
                 if (_minhaPosicao case final p?)
                   CircleLayer(
@@ -446,6 +468,16 @@ class _TelaMapaState extends State<TelaMapa> {
                                 onSelected: (v) =>
                                     setState(() => _mostrarTaxi = v),
                               ),
+                              FilterChip(
+                                avatar: const Icon(
+                                  Icons.directions_boat,
+                                  size: 18,
+                                ),
+                                label: const Text('Barcas'),
+                                selected: _mostrarBarcas,
+                                onSelected: (v) =>
+                                    setState(() => _mostrarBarcas = v),
+                              ),
                             ],
                     ),
                     if (linha == null && _mostrarParadas && zoomBaixo)
@@ -484,7 +516,7 @@ class _TelaMapaState extends State<TelaMapa> {
               child: CreditosMapa(
                 dados: linha != null
                     ? 'Linha: ${linha.fonte}'
-                    : 'Pontos: Gêmeo Niterói, MOBILIDADE.RIO · $fonteNitBike · $fonteTaxi',
+                    : 'Pontos: Gêmeo Niterói, MOBILIDADE.RIO · $fonteNitBike · $fonteTaxi · Barcas: OpenStreetMap',
               ),
             ),
           ],

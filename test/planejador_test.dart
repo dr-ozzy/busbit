@@ -83,4 +83,20 @@ void main() {
     final antes = situacaoNaViagem(opcao, const LatLng(-22.91, -43.13));
     expect(antes.texto, contains('Vá até a parada'));
   });
+
+  test('sugere a barca entre o Centro de Niterói e a Praça XV', () {
+    final opcoes = planejarViagem(
+      origem: const LatLng(-22.8945, -43.1235), // perto da Praça Arariboia
+      destino: const LatLng(-22.9035, -43.1745), // perto da Praça XV
+      paradas: indexarParadas([linha]),
+      veiculosDaLinha: (_) => const [],
+      preferencias: PreferenciasViagem.instancia,
+      agora: DateTime(2026, 11, 23, 10, 5), // segunda-feira
+    );
+    final barca = opcoes.firstWhere((o) => o.porBarca);
+    expect(barca.barca!.id, 'arariboia');
+    expect(barca.barcaSaiDeA, isTrue);
+    expect(barca.saidaBarca, isNotNull);
+    expect(barca.viagemMin, 22);
+  });
 }

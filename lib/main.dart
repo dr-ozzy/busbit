@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 import 'dados/avisos_chegada.dart';
 
 import 'dados/tempo_real.dart';
+import 'telas/tela_barcas.dart';
 import 'telas/tela_inicio.dart';
 import 'telas/tela_linhas.dart';
 import 'telas/tela_mais.dart';
@@ -132,7 +133,7 @@ class _InicioState extends State<Inicio> with WidgetsBindingObserver {
         const TelaInicio(),
         const TelaMapa(),
         const TelaLinhas(),
-        _EmConstrucao(_destinos[3].rotulo),
+        const TelaBarcas(),
         const TelaMais(),
       ],
     );
@@ -174,23 +175,6 @@ class _InicioState extends State<Inicio> with WidgetsBindingObserver {
               label: d.rotulo,
             ),
         ],
-      ),
-    );
-  }
-}
-
-class _EmConstrucao extends StatelessWidget {
-  const _EmConstrucao(this.nome);
-  final String nome;
-
-  @override
-  Widget build(BuildContext context) {
-    return SafeArea(
-      child: Center(
-        child: Text(
-          '$nome: em construção',
-          style: Theme.of(context).textTheme.titleMedium,
-        ),
       ),
     );
   }

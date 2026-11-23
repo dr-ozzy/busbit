@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import '../dados/barcas.dart';
 import '../dados/busca_enderecos.dart';
 import '../dados/lugares.dart';
 import '../dados/nitbike.dart';
@@ -111,6 +112,12 @@ class TelaSobre extends StatelessWidget {
               fonteTaxi,
               'Pontos de táxi (cadastro de voluntários; pode estar incompleto)',
               'https://www.openstreetmap.org/copyright',
+            ),
+            fonte(
+              fonteBarcas,
+              'Barcas: horários, preços e tempo de travessia (digitados do site '
+                  'oficial; feriados seguem a grade de domingo)',
+              'https://barcasrio.com.br/',
             ),
             fonte(
               fonteEnderecos,

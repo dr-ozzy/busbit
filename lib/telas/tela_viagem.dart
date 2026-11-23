@@ -10,6 +10,8 @@ import '../dados/lugares.dart';
 import '../dados/planejador.dart';
 import '../dados/repositorio_linhas.dart';
 import '../dados/tempo_real.dart';
+import '../dados/barcas.dart';
+import 'tela_barcas.dart';
 import 'tela_busca.dart';
 import 'tela_itinerario.dart';
 import 'tela_linhas.dart';
@@ -289,8 +291,8 @@ class _TelaViagemState extends State<TelaViagem> {
             Padding(
               padding: const EdgeInsets.all(8),
               child: Text(
-                'Tempos estimados pelo BusBit. Trajetos com troca de ônibus, '
-                'barcas e metrô ainda não entram.',
+                'Tempos estimados pelo BusBit. Trajetos com troca (ônibus + '
+                'barca, dois ônibus) e metrô ainda não entram.',
                 style: tema.textTheme.labelSmall,
                 textAlign: TextAlign.center,
               ),
@@ -388,7 +390,14 @@ class _CartaoOpcao extends StatelessWidget {
       child: InkWell(
         borderRadius: BorderRadius.circular(12),
         onTap: () => Navigator.of(context).push(
-          MaterialPageRoute<void>(builder: (_) => TelaItinerario(opcao: opcao)),
+          MaterialPageRoute<void>(
+            builder: (_) => opcao.porBarca
+                ? TelaLinhaBarca(
+                    linha: opcao.barca!,
+                    saindoDeA: opcao.barcaSaiDeA,
+                  )
+                : TelaItinerario(opcao: opcao),
+          ),
         ),
         child: Padding(
           padding: const EdgeInsets.all(14),
@@ -400,7 +409,10 @@ class _CartaoOpcao extends StatelessWidget {
                   const Icon(Icons.directions_walk, size: 20),
                   if (!opcao.aPe) ...[
                     const Icon(Icons.chevron_right, size: 18),
-                    SeloLinha(linha: opcao.linha!),
+                    if (opcao.porBarca)
+                      const SizedBox(width: 30, height: 30, child: SeloBarca())
+                    else
+                      SeloLinha(linha: opcao.linha!),
                     const Icon(Icons.chevron_right, size: 18),
                     const Icon(Icons.directions_walk, size: 20),
                   ],
@@ -427,7 +439,42 @@ class _CartaoOpcao extends StatelessWidget {
               const SizedBox(height: 8),
               if (opcao.aPe)
                 Text('Ir a pé: ${opcao.caminhadaInicialMin} min')
-              else ...[
+              else if (opcao.porBarca) ...[
+                Text(
+                  'Caminhe ${opcao.caminhadaInicialMin} min até a estação '
+                  '${opcao.barca!.origem(opcao.barcaSaiDeA).nome}',
+                ),
+                Text(
+                  switch (opcao.saidaBarca) {
+                    final s? =>
+                      'Barca às ${horaMinuto(s.minuto)} (em ${minutosAte(s, DateTime.now())} min, pela tabela)',
+                    null => 'Sem mais barcas hoje nesse sentido',
+                  },
+                  style: TextStyle(
+                    color: tema.colorScheme.onSurfaceVariant,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+                Text(
+                  '${opcao.barca!.nome} · travessia de até ${opcao.viagemMin} min',
+                ),
+                Text(
+                  'Desça em ${opcao.barca!.destino(opcao.barcaSaiDeA).nome} e caminhe ${opcao.caminhadaFinalMin} min',
+                ),
+                const SizedBox(height: 4),
+                Row(
+                  children: [
+                    const Icon(Icons.payments_outlined, size: 18),
+                    const SizedBox(width: 6),
+                    Text(
+                      'Passagem: ${reais(opcao.barca!.tarifa.valor)}',
+                      style: tema.textTheme.bodyMedium?.copyWith(
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ],
+                ),
+              ] else ...[
                 Text(
                   'Caminhe ${opcao.caminhadaInicialMin} min até ${opcao.embarque!.nome}',
                 ),
