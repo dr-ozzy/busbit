@@ -6,7 +6,11 @@ import 'tela_linha.dart';
 
 /// Lista de linhas de Niterói e do Rio, com busca por número ou nome.
 class TelaLinhas extends StatefulWidget {
-  const TelaLinhas({super.key});
+  const TelaLinhas({super.key, this.aoEscolher});
+
+  /// Quando informado, tocar numa linha chama esta função em vez de abrir o
+  /// detalhe (usado para escolher a linha que aparece no mapa).
+  final ValueChanged<Linha>? aoEscolher;
 
   @override
   State<TelaLinhas> createState() => _TelaLinhasState();
@@ -89,8 +93,10 @@ class _TelaLinhasState extends State<TelaLinhas> {
                     ? const Center(child: Text('Nenhuma linha encontrada.'))
                     : ListView.builder(
                         itemCount: filtradas.length,
-                        itemBuilder: (context, i) =>
-                            _ItemLinha(linha: filtradas[i]),
+                        itemBuilder: (context, i) => _ItemLinha(
+                          linha: filtradas[i],
+                          aoEscolher: widget.aoEscolher,
+                        ),
                       ),
               ),
               const _Fontes(),
@@ -103,8 +109,9 @@ class _TelaLinhasState extends State<TelaLinhas> {
 }
 
 class _ItemLinha extends StatelessWidget {
-  const _ItemLinha({required this.linha});
+  const _ItemLinha({required this.linha, this.aoEscolher});
   final Linha linha;
+  final ValueChanged<Linha>? aoEscolher;
 
   @override
   Widget build(BuildContext context) {
@@ -113,10 +120,14 @@ class _ItemLinha extends StatelessWidget {
       leading: SeloLinha(linha: linha),
       title: Text(linha.nome, maxLines: 2, overflow: TextOverflow.ellipsis),
       subtitle: Text('${linha.cidade.nome} · $tipo'),
-      trailing: const Icon(Icons.chevron_right),
-      onTap: () => Navigator.of(
-        context,
-      ).push(MaterialPageRoute<void>(builder: (_) => TelaLinha(linha: linha))),
+      trailing: Icon(
+        aoEscolher == null ? Icons.chevron_right : Icons.map_outlined,
+      ),
+      onTap: () => aoEscolher != null
+          ? aoEscolher!(linha)
+          : Navigator.of(context).push(
+              MaterialPageRoute<void>(builder: (_) => TelaLinha(linha: linha)),
+            ),
     );
   }
 }
