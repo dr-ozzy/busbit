@@ -7,7 +7,7 @@ import '../dados/lugares.dart';
 import '../dados/repositorio_linhas.dart';
 import '../dados/tempo_real.dart';
 import 'tela_busca.dart';
-import 'tela_destino.dart';
+import 'tela_viagem.dart';
 import 'tela_linha.dart';
 import 'tela_linhas.dart';
 import 'tela_parada.dart';
@@ -68,7 +68,7 @@ class _TelaInicioState extends State<TelaInicio> {
                   aoTocar: () => _abrir(
                     salvos.casa == null
                         ? const TelaBusca(modo: ModoBusca.definirCasa)
-                        : TelaDestino(destino: salvos.casa!),
+                        : TelaViagem(destino: salvos.casa!),
                   ),
                   aoEditar: () =>
                       _abrir(const TelaBusca(modo: ModoBusca.definirCasa)),
@@ -80,7 +80,7 @@ class _TelaInicioState extends State<TelaInicio> {
                   aoTocar: () => _abrir(
                     salvos.trabalho == null
                         ? const TelaBusca(modo: ModoBusca.definirTrabalho)
-                        : TelaDestino(destino: salvos.trabalho!),
+                        : TelaViagem(destino: salvos.trabalho!),
                   ),
                   aoEditar: () =>
                       _abrir(const TelaBusca(modo: ModoBusca.definirTrabalho)),
@@ -124,7 +124,7 @@ class _TelaInicioState extends State<TelaInicio> {
                       leading: const Icon(Icons.history),
                       title: Text(r.nome),
                       subtitle: r.detalhe == null ? null : Text(r.detalhe!),
-                      onTap: () => _abrir(TelaDestino(destino: r)),
+                      onTap: () => _abrir(TelaViagem(destino: r)),
                     ),
                 ],
                 Padding(

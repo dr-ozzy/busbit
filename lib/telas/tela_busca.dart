@@ -6,13 +6,13 @@ import '../dados/busca_enderecos.dart';
 import '../dados/linha.dart';
 import '../dados/lugares.dart';
 import '../dados/repositorio_linhas.dart';
-import 'tela_destino.dart';
+import 'tela_viagem.dart';
 import 'tela_linha.dart';
 import 'tela_linhas.dart';
 import 'tela_parada.dart';
 
 /// O que a busca deve fazer com o lugar escolhido.
-enum ModoBusca { destino, definirCasa, definirTrabalho }
+enum ModoBusca { destino, origem, definirCasa, definirTrabalho }
 
 /// Busca de destino: paradas e linhas no próprio celular (enquanto digita) e
 /// endereços pelo Nominatim (só quando a pessoa toca em "Buscar endereço").
@@ -85,11 +85,13 @@ class _TelaBuscaState extends State<TelaBusca> {
       case ModoBusca.definirTrabalho:
         await salvos.definirTrabalho(lugar);
         if (mounted) Navigator.of(context).pop();
+      case ModoBusca.origem:
+        Navigator.of(context).pop(lugar);
       case ModoBusca.destino:
         await salvos.adicionarRecente(lugar);
         if (!mounted) return;
         await Navigator.of(context).pushReplacement(
-          MaterialPageRoute<void>(builder: (_) => TelaDestino(destino: lugar)),
+          MaterialPageRoute<void>(builder: (_) => TelaViagem(destino: lugar)),
         );
     }
   }
@@ -115,6 +117,7 @@ class _TelaBuscaState extends State<TelaBusca> {
           ].take(6).toList();
     final titulo = switch (widget.modo) {
       ModoBusca.destino => 'Para onde você quer ir?',
+      ModoBusca.origem => 'De onde você sai?',
       ModoBusca.definirCasa => 'Endereço de casa',
       ModoBusca.definirTrabalho => 'Endereço do trabalho',
     };
@@ -148,7 +151,9 @@ class _TelaBuscaState extends State<TelaBusca> {
         top: false,
         child: ListView(
           children: [
-            if (termos.isEmpty && widget.modo == ModoBusca.destino)
+            if (termos.isEmpty &&
+                (widget.modo == ModoBusca.destino ||
+                    widget.modo == ModoBusca.origem))
               ..._sugestoes(context),
             if (_texto.text.trim().length >= 3)
               ListTile(
