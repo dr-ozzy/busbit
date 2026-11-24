@@ -129,12 +129,16 @@ class _InicioState extends State<Inicio> with WidgetsBindingObserver {
     final largo = MediaQuery.sizeOf(context).width >= 600;
     final conteudo = IndexedStack(
       index: _aba,
+      // Só a aba visível anima (a cena em pixel art para nas outras abas).
       children: [
-        const TelaInicio(),
-        const TelaMapa(),
-        const TelaLinhas(),
-        const TelaBarcas(),
-        const TelaMais(),
+        for (final (i, tela) in const <Widget>[
+          TelaInicio(),
+          TelaMapa(),
+          TelaLinhas(),
+          TelaBarcas(),
+          TelaMais(),
+        ].indexed)
+          TickerMode(enabled: i == _aba, child: tela),
       ],
     );
 

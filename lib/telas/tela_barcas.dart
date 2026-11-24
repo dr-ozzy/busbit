@@ -7,6 +7,7 @@ import 'package:url_launcher/url_launcher.dart';
 
 import '../dados/barcas.dart';
 import '../dados/linha.dart';
+import 'cena_pixel.dart';
 import 'componentes_mapa.dart';
 
 const _corBarca = Color(0xFF0277BD);
@@ -59,10 +60,43 @@ class _TelaBarcasState extends State<TelaBarcas> with _RelogioDeTela {
       child: ListView(
         padding: const EdgeInsets.only(bottom: 16),
         children: [
-          Padding(
-            padding: const EdgeInsets.fromLTRB(16, 16, 16, 4),
-            child: Text('Barcas', style: tema.textTheme.headlineSmall),
+          SizedBox(
+            height: 120,
+            child: Stack(
+              children: [
+                const Positioned.fill(child: CenaPixel(comRua: false)),
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
+                  child: Text(
+                    'Barcas',
+                    style: tema.textTheme.headlineSmall?.copyWith(
+                      color: Colors.white,
+                      fontWeight: FontWeight.bold,
+                      shadows: const [
+                        Shadow(
+                          color: Color(0xFF263248),
+                          offset: Offset(1.5, 1.5),
+                        ),
+                        Shadow(
+                          color: Color(0xFF263248),
+                          offset: Offset(-1.5, -1.5),
+                        ),
+                        Shadow(
+                          color: Color(0xFF263248),
+                          offset: Offset(1.5, -1.5),
+                        ),
+                        Shadow(
+                          color: Color(0xFF263248),
+                          offset: Offset(-1.5, 1.5),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ],
+            ),
           ),
+          const SizedBox(height: 8),
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 16),
             child: Text(

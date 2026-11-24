@@ -1,3 +1,4 @@
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../dados/chegadas.dart';
@@ -6,6 +7,7 @@ import '../dados/linha.dart';
 import '../dados/lugares.dart';
 import '../dados/repositorio_linhas.dart';
 import '../dados/tempo_real.dart';
+import 'cena_pixel.dart';
 import 'tela_busca.dart';
 import 'tela_viagem.dart';
 import 'tela_linha.dart';
@@ -149,55 +151,89 @@ class _Cabecalho extends StatelessWidget {
   const _Cabecalho({required this.aoTocar});
   final VoidCallback aoTocar;
 
+  /// Contorno escuro em 8 direções, para o texto ler bem sobre o céu e as nuvens.
+  static const _contorno = [
+    Shadow(color: Color(0xFF263248), offset: Offset(1.5, 0)),
+    Shadow(color: Color(0xFF263248), offset: Offset(-1.5, 0)),
+    Shadow(color: Color(0xFF263248), offset: Offset(0, 1.5)),
+    Shadow(color: Color(0xFF263248), offset: Offset(0, -1.5)),
+    Shadow(color: Color(0xFF263248), offset: Offset(1.5, 1.5)),
+    Shadow(color: Color(0xFF263248), offset: Offset(-1.5, 1.5)),
+    Shadow(color: Color(0xFF263248), offset: Offset(1.5, -1.5)),
+    Shadow(color: Color(0xFF263248), offset: Offset(-1.5, -1.5)),
+  ];
+
   @override
   Widget build(BuildContext context) {
     final cores = Theme.of(context).colorScheme;
-    return Container(
-      color: cores.primaryContainer,
-      padding: EdgeInsets.fromLTRB(
-        16,
-        MediaQuery.paddingOf(context).top + 16,
-        16,
-        24,
-      ),
+    final topo = MediaQuery.paddingOf(context).top;
+    // Relógio e ícones do Android em branco sobre o céu da cena.
+    return AnnotatedRegion<SystemUiOverlayStyle>(
+      value: SystemUiOverlayStyle.light,
       child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(
-            'BusBit',
-            style: Theme.of(context).textTheme.titleLarge?.copyWith(
-              color: cores.onPrimaryContainer,
-              fontWeight: FontWeight.bold,
+          SizedBox(
+            width: double.infinity,
+            height: topo + 170,
+            child: Stack(
+              children: [
+                Positioned.fill(child: CenaPixel(margemTopo: topo)),
+                Padding(
+                  padding: EdgeInsets.fromLTRB(16, topo + 12, 16, 0),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        'BusBit',
+                        style: Theme.of(context).textTheme.headlineSmall
+                            ?.copyWith(
+                              color: Colors.white,
+                              fontWeight: FontWeight.bold,
+                              shadows: _contorno,
+                            ),
+                      ),
+                      const Text(
+                        'Niterói e Rio',
+                        style: TextStyle(
+                          color: Colors.white,
+                          shadows: _contorno,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
             ),
           ),
-          Text(
-            'Niterói e Rio',
-            style: TextStyle(color: cores.onPrimaryContainer),
-          ),
-          const SizedBox(height: 16),
-          Material(
-            color: cores.surface,
-            borderRadius: BorderRadius.circular(28),
-            elevation: 2,
-            child: InkWell(
-              borderRadius: BorderRadius.circular(28),
-              onTap: aoTocar,
-              child: Padding(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 20,
-                  vertical: 18,
-                ),
-                child: Row(
-                  children: [
-                    Icon(Icons.search, color: cores.primary),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: Text(
-                        'Para onde você quer ir?',
-                        style: Theme.of(context).textTheme.titleMedium,
-                      ),
+          Transform.translate(
+            offset: const Offset(0, -12),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 16),
+              child: Material(
+                color: cores.surface,
+                borderRadius: BorderRadius.circular(28),
+                elevation: 3,
+                child: InkWell(
+                  borderRadius: BorderRadius.circular(28),
+                  onTap: aoTocar,
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 20,
+                      vertical: 18,
                     ),
-                  ],
+                    child: Row(
+                      children: [
+                        Icon(Icons.search, color: cores.primary),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: Text(
+                            'Para onde você quer ir?',
+                            style: Theme.of(context).textTheme.titleMedium,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
                 ),
               ),
             ),
