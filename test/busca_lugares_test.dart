@@ -96,4 +96,43 @@ void main() {
     expect(l.nome, 'Rua Doutor Fróes da Cruz, 50');
     expect(l.detalhe, 'Centro · Niterói');
   });
+
+  test('número digitado', () {
+    expect(numeroDigitado('João pessoa 249'), '249');
+    expect(numeroDigitado('Rua X, nº 12'), '12');
+    expect(numeroDigitado('Rua 2 de Maio'), isNull);
+    expect(numeroDigitado('Icaraí'), isNull);
+  });
+
+  test('rua sem o número pedido vira ponto aproximado com CEP', () {
+    final l = lugarNominatim({
+      'lat': '-22.90',
+      'lon': '-43.11',
+      'category': 'highway',
+      'name': 'Rua Presidente João Pessoa',
+      'address': {
+        'road': 'Rua Presidente João Pessoa',
+        'suburb': 'Icaraí',
+        'city': 'Niterói',
+        'postcode': '24220-370',
+      },
+    }, numero: '249')!;
+    expect(l.nome, 'Rua Presidente João Pessoa, 249');
+    expect(l.detalhe, startsWith('nº aproximado'));
+    expect(l.detalhe, endsWith('CEP 24220-370'));
+
+    // Um lugar com nome (academia) não ganha o número.
+    final a = lugarPhoton({
+      'geometry': {
+        'coordinates': [-43.11, -22.90],
+      },
+      'properties': {
+        'osm_key': 'leisure',
+        'name': 'Academia',
+        'street': 'Rua Presidente João Pessoa',
+        'housenumber': '211',
+      },
+    }, numero: '249')!;
+    expect(a.nome, 'Academia');
+  });
 }

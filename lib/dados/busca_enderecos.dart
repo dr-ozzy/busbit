@@ -9,13 +9,15 @@ const fonteEnderecos =
     'Endereços: Nominatim e Photon © colaboradores do OpenStreetMap (ODbL)';
 
 /// Busca de endereços na internet, em dois serviços livres que usam o
-/// OpenStreetMap, ao mesmo tempo:
-/// - Nominatim: bom para rua e número;
-/// - Photon (komoot): aceita nome incompleto e erro de digitação.
+/// OpenStreetMap:
+/// - Photon (komoot): aceita nome incompleto e erro de digitação; é o único
+///   usado na busca rápida, feita quando a pessoa para de digitar;
+/// - Nominatim: bom para rua e número; só na busca completa (quando a pessoa
+///   toca em "Buscar endereço"), porque as regras dele proíbem busca
+///   automática enquanto se digita.
 ///
-/// Regras de uso dos dois respeitadas: no máximo 1 pedido por segundo,
-/// identificação do app no User-Agent, sem busca a cada letra digitada (só
-/// quando a pessoa pede) e resultados guardados na memória. Só o texto digitado
+/// Regras de uso respeitadas: no máximo 1 pedido por segundo, identificação do
+/// app no User-Agent e resultados guardados na memória. Só o texto digitado
 /// sai do celular.
 class BuscaEnderecos {
   BuscaEnderecos._();
@@ -29,9 +31,12 @@ class BuscaEnderecos {
   final _cache = <String, List<Lugar>>{};
   DateTime _ultimo = DateTime.fromMillisecondsSinceEpoch(0);
 
-  Future<List<Lugar>> buscar(String texto) async {
-    final chave = texto.trim().toLowerCase();
-    if (chave.length < 3) return const [];
+  /// Com [rapida], consulta só o Photon (busca automática ao parar de
+  /// digitar). Sem ela, consulta os dois serviços ao mesmo tempo.
+  Future<List<Lugar>> buscar(String texto, {bool rapida = false}) async {
+    final limpo = texto.trim();
+    final chave = '${rapida ? 'r' : 'c'}:${limpo.toLowerCase()}';
+    if (limpo.length < 3) return const [];
     if (_cache[chave] case final c?) return c;
 
     final espera =
@@ -39,9 +44,10 @@ class BuscaEnderecos {
     if (espera > Duration.zero) await Future<void>.delayed(espera);
     _ultimo = DateTime.now();
 
+    final numero = numeroDigitado(limpo);
     final respostas = await Future.wait([
-      _tentar(() => _nominatim(texto.trim())),
-      _tentar(() => _photon(texto.trim())),
+      if (!rapida) _tentar(() => _nominatim(limpo, numero)),
+      _tentar(() => _photon(limpo, numero)),
     ]);
     if (respostas.every((r) => r == null)) {
       throw http.ClientException('Sem resposta dos serviços de endereço');
@@ -69,7 +75,7 @@ class BuscaEnderecos {
     return jsonDecode(utf8.decode(r.bodyBytes));
   }
 
-  Future<List<Lugar>> _nominatim(String texto) async {
+  Future<List<Lugar>> _nominatim(String texto, String? numero) async {
     final lista = await _get(
       Uri.https('nominatim.openstreetmap.org', '/search', {
         'q': texto,
@@ -84,11 +90,11 @@ class BuscaEnderecos {
     );
     return [
       if (lista is List)
-        for (final item in lista) ?lugarNominatim(item),
+        for (final item in lista) ?lugarNominatim(item, numero: numero),
     ];
   }
 
-  Future<List<Lugar>> _photon(String texto) async {
+  Future<List<Lugar>> _photon(String texto, String? numero) async {
     final j = await _get(
       Uri.https('photon.komoot.io', '/api/', {
         'q': texto,
@@ -101,9 +107,17 @@ class BuscaEnderecos {
     final lista = j is Map ? j['features'] : null;
     return [
       if (lista is List)
-        for (final item in lista) ?lugarPhoton(item),
+        for (final item in lista) ?lugarPhoton(item, numero: numero),
     ];
   }
+}
+
+/// Número de casa digitado ("João Pessoa 249" → "249"; "Rua 2 de Maio" →
+/// null, porque o número vem antes de outra palavra).
+String? numeroDigitado(String texto) {
+  final m = RegExp(r'(?:^|[\s,])(?:n[ºo°]?\.?\s*)?(\d{1,5}[a-zA-Z]?)\s*$')
+      .firstMatch(texto.trim());
+  return m?.group(1);
 }
 
 /// Junta as listas dos dois serviços, alternando entre elas, sem repetir o
@@ -127,7 +141,10 @@ List<Lugar> juntarResultados(List<List<Lugar>> listas, {int limite = 10}) {
   return saida;
 }
 
-Lugar? lugarNominatim(Object? item) {
+/// [numero]: número de casa digitado pela pessoa. Se o resultado for uma rua
+/// sem esse número no mapa, o nome ganha o número e o detalhe avisa que o
+/// ponto é aproximado.
+Lugar? lugarNominatim(Object? item, {String? numero}) {
   if (item is! Map) return null;
   final lat = double.tryParse('${item['lat']}');
   final lon = double.tryParse('${item['lon']}');
@@ -136,12 +153,12 @@ Lugar? lugarNominatim(Object? item) {
   final partes = completo.split(', ');
   final endereco = item['address'];
   final rua = endereco is Map ? endereco['road'] as String? : null;
-  final numero = endereco is Map ? endereco['house_number'] as String? : null;
+  final achado = endereco is Map ? endereco['house_number'] as String? : null;
   final temNome = item['name'] is String && (item['name'] as String).isNotEmpty;
   final nome = temNome
       ? item['name'] as String
-      : (rua != null && numero != null)
-      ? '$rua, $numero'
+      : (rua != null && achado != null)
+      ? '$rua, $achado'
       : partes.take(2).join(', ');
   final bairro = endereco is Map
       ? (endereco['suburb'] ??
@@ -151,20 +168,30 @@ Lugar? lugarNominatim(Object? item) {
   final cidade = endereco is Map
       ? (endereco['city'] ?? endereco['town'] ?? endereco['municipality'])
       : null;
-  return _montar(nome, rua, bairro as String?, cidade as String?, lat, lon);
+  final cep = endereco is Map ? endereco['postcode'] as String? : null;
+  return _montar(
+    nome,
+    rua,
+    bairro as String?,
+    cidade as String?,
+    lat,
+    lon,
+    cep: cep,
+    numeroFaltando: item['category'] == 'highway' ? numero : null,
+  );
 }
 
-Lugar? lugarPhoton(Object? item) {
+Lugar? lugarPhoton(Object? item, {String? numero}) {
   if (item is! Map) return null;
   final geo = item['geometry'], p = item['properties'];
   if (geo is! Map || p is! Map) return null;
   final c = geo['coordinates'];
   if (c is! List || c.length < 2 || c[0] is! num || c[1] is! num) return null;
   final rua = p['street'] as String?;
-  final numero = p['housenumber'] as String?;
+  final achado = p['housenumber'] as String?;
   final nome =
       (p['name'] as String?) ??
-      (rua == null ? null : (numero == null ? rua : '$rua, $numero'));
+      (rua == null ? null : (achado == null ? rua : '$rua, $achado'));
   if (nome == null) return null;
   return _montar(
     nome,
@@ -173,6 +200,8 @@ Lugar? lugarPhoton(Object? item) {
     (p['city'] ?? p['county']) as String?,
     (c[1] as num).toDouble(),
     (c[0] as num).toDouble(),
+    cep: p['postcode'] as String?,
+    numeroFaltando: p['osm_key'] == 'highway' ? numero : null,
   );
 }
 
@@ -182,15 +211,21 @@ Lugar _montar(
   String? bairro,
   String? cidade,
   double lat,
-  double lon,
-) {
+  double lon, {
+  String? cep,
+  String? numeroFaltando,
+}) {
+  // Rua achada sem o número pedido: o ponto do mapa fica num trecho da rua.
+  final aproximado = numeroFaltando != null && !nome.contains(RegExp(r'\d'));
   final detalhe = [
+    if (aproximado) 'nº aproximado (o mapa não tem esse número)',
     if (rua != null && !nome.startsWith(rua)) rua,
     ?bairro,
     ?cidade,
+    if (cep != null && cep.isNotEmpty) 'CEP $cep',
   ].join(' · ');
   return Lugar(
-    nome: nome,
+    nome: aproximado ? '$nome, $numeroFaltando' : nome,
     detalhe: detalhe.isEmpty ? null : detalhe,
     posicao: LatLng(lat, lon),
   );

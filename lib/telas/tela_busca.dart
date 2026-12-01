@@ -16,8 +16,8 @@ import 'tela_parada.dart';
 enum ModoBusca { destino, origem, definirCasa, definirTrabalho }
 
 /// Busca de destino: lugares conhecidos, paradas e linhas no próprio celular
-/// (enquanto digita) e endereços pela internet (só quando a pessoa toca em
-/// "Buscar endereço").
+/// (enquanto digita) e endereços pela internet: busca rápida quando a pessoa
+/// para de digitar e busca completa ao tocar em "Buscar endereço".
 class TelaBusca extends StatefulWidget {
   const TelaBusca({super.key, this.modo = ModoBusca.destino});
   final ModoBusca modo;
@@ -34,6 +34,7 @@ class _TelaBuscaState extends State<TelaBusca> {
   List<Lugar> _conhecidos = const [];
   bool _buscandoEndereco = false;
   String? _erroEndereco;
+  Timer? _pausa;
 
   @override
   void initState() {
@@ -49,6 +50,7 @@ class _TelaBuscaState extends State<TelaBusca> {
 
   @override
   void dispose() {
+    _pausa?.cancel();
     _texto.dispose();
     super.dispose();
   }
@@ -63,16 +65,35 @@ class _TelaBuscaState extends State<TelaBusca> {
     if (mounted && texto == _texto.text) setState(() => _conhecidos = r);
   }
 
+  /// Busca rápida (só Photon), 1 segundo depois de a pessoa parar de digitar.
+  void _agendarBuscaRapida() {
+    _pausa?.cancel();
+    if (_texto.text.trim().length < 4) return;
+    _pausa = Timer(const Duration(seconds: 1), () async {
+      final texto = _texto.text;
+      try {
+        final r = await BuscaEnderecos.instancia.buscar(texto, rapida: true);
+        if (mounted && texto == _texto.text && !_buscandoEndereco) {
+          setState(() => _enderecos = r);
+        }
+      } catch (_) {
+        // Sem internet: a pessoa ainda pode tocar em "Buscar endereço".
+      }
+    });
+  }
+
   Future<void> _buscarEndereco() async {
     if (_texto.text.trim().length < 3) return;
+    _pausa?.cancel();
     FocusScope.of(context).unfocus();
+    final texto = _texto.text;
     setState(() {
       _buscandoEndereco = true;
       _erroEndereco = null;
     });
     try {
-      final r = await BuscaEnderecos.instancia.buscar(_texto.text);
-      if (mounted) setState(() => _enderecos = r);
+      final r = await BuscaEnderecos.instancia.buscar(texto);
+      if (mounted && texto == _texto.text) setState(() => _enderecos = r);
     } catch (_) {
       if (mounted) {
         setState(
@@ -144,6 +165,7 @@ class _TelaBuscaState extends State<TelaBusca> {
           onChanged: (_) {
             setState(() => _enderecos = null);
             _buscarConhecidos();
+            _agendarBuscaRapida();
           },
           onSubmitted: (_) => _buscarEndereco(),
         ),
@@ -153,6 +175,7 @@ class _TelaBuscaState extends State<TelaBusca> {
               tooltip: 'Limpar',
               icon: const Icon(Icons.close),
               onPressed: () => setState(() {
+                _pausa?.cancel();
                 _texto.clear();
                 _enderecos = null;
                 _conhecidos = const [];
@@ -187,7 +210,11 @@ class _TelaBuscaState extends State<TelaBusca> {
                         child: CircularProgressIndicator(strokeWidth: 2),
                       )
                     : const Icon(Icons.travel_explore),
-                title: Text('Buscar endereço: "${_texto.text.trim()}"'),
+                title: Text(
+                  _enderecos == null
+                      ? 'Buscar endereço: "${_texto.text.trim()}"'
+                      : 'Não achou? Buscar em mais um serviço',
+                ),
                 subtitle: const Text(
                   'Ruas e números; usa a internet (OpenStreetMap)',
                 ),
@@ -307,8 +334,8 @@ class _TelaBuscaState extends State<TelaBusca> {
         child: Text(
           'Digite o nome de um lugar, uma parada, um número de linha ou um '
           'endereço. Lugares conhecidos, paradas e linhas aparecem enquanto você '
-          'digita. Para ruas e números, toque em "Buscar endereço" ou na tecla '
-          'de busca do teclado.',
+          'digita. Endereços aparecem quando você para de digitar; se não '
+          'achar, toque em "Buscar endereço" ou na tecla de busca do teclado.',
         ),
       ),
     ];
