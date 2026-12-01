@@ -5,6 +5,7 @@ import '../dados/barcas.dart';
 import '../dados/busca_enderecos.dart';
 import '../dados/lugares.dart';
 import '../dados/nitbike.dart';
+import '../dados/pontos_conhecidos.dart';
 import '../dados/repositorio_linhas.dart';
 import '../dados/taxi.dart';
 
@@ -121,8 +122,14 @@ class TelaSobre extends StatelessWidget {
             ),
             fonte(
               fonteEnderecos,
-              'Busca de endereços',
+              'Busca de endereços pela internet',
               'https://nominatim.org/',
+            ),
+            fonte(
+              fontePontos,
+              'Lugares conhecidos guardados no app (terminais, órgãos públicos, '
+                  'hospitais, praças...)',
+              'https://www.openstreetmap.org/copyright',
             ),
             titulo('Privacidade'),
             const Padding(
@@ -130,8 +137,9 @@ class TelaSobre extends StatelessWidget {
               child: Text(
                 '• O BusBit não coleta nem envia dados seus.\n'
                 '• Favoritos, Casa, Trabalho e destinos recentes ficam só neste celular.\n'
+                '• Lugares conhecidos são buscados dentro do próprio app, sem internet.\n'
                 '• Ao buscar um endereço, só o texto digitado é enviado ao Nominatim '
-                '(OpenStreetMap), e só quando você pede a busca.\n'
+                '(OpenStreetMap) e ao Photon (komoot), e só quando você pede a busca.\n'
                 '• O mapa é baixado dos servidores do OpenStreetMap, que recebem as '
                 'áreas do mapa que você vê.\n'
                 '• A posição dos ônibus vem das prefeituras de Niterói e do Rio.',

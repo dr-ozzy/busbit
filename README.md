@@ -16,7 +16,10 @@ O app cita a fonte de cada informação (tela Mais > Sobre):
 - Niterói: Gêmeo Digital e SIG da Prefeitura de Niterói (ônibus em tempo real, linhas e paradas, NitBike).
 - Rio: MOBILIDADE.RIO / SMTR (GTFS, GTFS-RT e GPS do BRT), CC BY 4.0.
 - Barcas: horários do Consórcio Barcas Rio.
-- Mapa, endereços e pontos de táxi: © colaboradores do OpenStreetMap (ODbL), Nominatim.
+- Mapa, lugares conhecidos e pontos de táxi: © colaboradores do OpenStreetMap (ODbL).
+- Busca de endereços pela internet: Nominatim e Photon (komoot), ambos com dados do OpenStreetMap.
+
+A busca de lugares (terminais, órgãos públicos, hospitais, praças) funciona sem internet, com uma lista tirada do OpenStreetMap (`assets/dados/pontos.dados`, gerada pelos scripts `ferramentas/pontos_*.py`) e completada à mão com nomes populares (`assets/dados/pontos_extra.tsv`).
 
 ## Instalar
 

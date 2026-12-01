@@ -1,0 +1,10 @@
+# Lugares que faltam no OpenStreetMap ou nomes populares. Colunas separadas por TAB:
+# nome, tipo, bairro, cidade, latitude, longitude, outros nomes separados por |
+# Coordenadas tiradas do OpenStreetMap; endereços conferidos no site oficial de cada lugar.
+Rodoviária de Niterói (Terminal Roberto Silveira)	Terminal de ônibus	Centro	Niterói	-22.885270	-43.121774	Rodoviária Roberto Silveira|Terminal Rodoviário de Niterói|Praça Fonseca Ramos
+Praça Fonseca Ramos	Praça	Centro	Niterói	-22.885270	-43.121774	Rodoviária de Niterói|Terminal Roberto Silveira
+Fiperj (sede)	Órgão público	Centro	Niterói	-22.885270	-43.121774	Fundação Instituto de Pesca do Estado do Rio de Janeiro|Instituto de Pesca|Praça Fonseca Ramos, sobreloja da Rodoviária
+Terminal João Goulart	Terminal de ônibus	Centro	Niterói	-22.891239	-43.125365	Terminal Centro Niterói|Terminal das Barcas
+Estação das Barcas de Niterói (Araribóia)	Estação das barcas	Centro	Niterói	-22.893638	-43.124371	Barcas Niterói|Praça Araribóia|Estação Arariboia
+Rodoviária do Rio (Novo Rio)	Terminal de ônibus	Santo Cristo	Rio de Janeiro	-22.899302	-43.208924	Rodoviária Novo Rio|Terminal Rodoviário Novo Rio
+Estação das Barcas Praça XV	Estação das barcas	Centro	Rio de Janeiro	-22.902632	-43.171986	Praça Quinze|Barcas Rio|Praça XV de Novembro

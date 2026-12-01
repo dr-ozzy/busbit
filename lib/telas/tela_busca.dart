@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import '../dados/busca_enderecos.dart';
 import '../dados/linha.dart';
 import '../dados/lugares.dart';
+import '../dados/pontos_conhecidos.dart';
 import '../dados/repositorio_linhas.dart';
 import 'tela_viagem.dart';
 import 'tela_linha.dart';
@@ -14,8 +15,9 @@ import 'tela_parada.dart';
 /// O que a busca deve fazer com o lugar escolhido.
 enum ModoBusca { destino, origem, definirCasa, definirTrabalho }
 
-/// Busca de destino: paradas e linhas no próprio celular (enquanto digita) e
-/// endereços pelo Nominatim (só quando a pessoa toca em "Buscar endereço").
+/// Busca de destino: lugares conhecidos, paradas e linhas no próprio celular
+/// (enquanto digita) e endereços pela internet (só quando a pessoa toca em
+/// "Buscar endereço").
 class TelaBusca extends StatefulWidget {
   const TelaBusca({super.key, this.modo = ModoBusca.destino});
   final ModoBusca modo;
@@ -29,6 +31,7 @@ class _TelaBuscaState extends State<TelaBusca> {
   List<Linha> _linhas = const [];
   List<IndiceParada> _paradas = const [];
   List<Lugar>? _enderecos;
+  List<Lugar> _conhecidos = const [];
   bool _buscandoEndereco = false;
   String? _erroEndereco;
 
@@ -53,6 +56,12 @@ class _TelaBuscaState extends State<TelaBusca> {
   List<String> get _termos =>
       semAcentos(_texto.text).toLowerCase().split(RegExp(r'\s+'))
         ..removeWhere((t) => t.isEmpty);
+
+  Future<void> _buscarConhecidos() async {
+    final texto = _texto.text;
+    final r = await PontosConhecidos.instancia.buscar(texto);
+    if (mounted && texto == _texto.text) setState(() => _conhecidos = r);
+  }
 
   Future<void> _buscarEndereco() async {
     if (_texto.text.trim().length < 3) return;
@@ -132,7 +141,10 @@ class _TelaBuscaState extends State<TelaBusca> {
             hintText: titulo,
             border: InputBorder.none,
           ),
-          onChanged: (_) => setState(() => _enderecos = null),
+          onChanged: (_) {
+            setState(() => _enderecos = null);
+            _buscarConhecidos();
+          },
           onSubmitted: (_) => _buscarEndereco(),
         ),
         actions: [
@@ -143,6 +155,7 @@ class _TelaBuscaState extends State<TelaBusca> {
               onPressed: () => setState(() {
                 _texto.clear();
                 _enderecos = null;
+                _conhecidos = const [];
               }),
             ),
         ],
@@ -155,6 +168,16 @@ class _TelaBuscaState extends State<TelaBusca> {
                 (widget.modo == ModoBusca.destino ||
                     widget.modo == ModoBusca.origem))
               ..._sugestoes(context),
+            if (termos.isNotEmpty && _conhecidos.isNotEmpty) ...[
+              _Cabecalho('Lugares'),
+              for (final l in _conhecidos)
+                ListTile(
+                  leading: const Icon(Icons.location_city_outlined),
+                  title: Text(l.nome),
+                  subtitle: l.detalhe == null ? null : Text(l.detalhe!),
+                  onTap: () => _escolher(l),
+                ),
+            ],
             if (_texto.text.trim().length >= 3)
               ListTile(
                 leading: _buscandoEndereco
@@ -165,7 +188,9 @@ class _TelaBuscaState extends State<TelaBusca> {
                       )
                     : const Icon(Icons.travel_explore),
                 title: Text('Buscar endereço: "${_texto.text.trim()}"'),
-                subtitle: const Text('Usa a internet (OpenStreetMap)'),
+                subtitle: const Text(
+                  'Ruas e números; usa a internet (OpenStreetMap)',
+                ),
                 onTap: _buscandoEndereco ? null : _buscarEndereco,
               ),
             if (_erroEndereco != null)
@@ -280,9 +305,10 @@ class _TelaBuscaState extends State<TelaBusca> {
       const Padding(
         padding: EdgeInsets.all(16),
         child: Text(
-          'Digite o nome de uma parada, um número de linha ou um endereço. '
-          'Paradas e linhas aparecem enquanto você digita. Para endereços, toque '
-          'em "Buscar endereço" ou na tecla de busca do teclado.',
+          'Digite o nome de um lugar, uma parada, um número de linha ou um '
+          'endereço. Lugares conhecidos, paradas e linhas aparecem enquanto você '
+          'digita. Para ruas e números, toque em "Buscar endereço" ou na tecla '
+          'de busca do teclado.',
         ),
       ),
     ];
