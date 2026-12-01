@@ -21,7 +21,7 @@ class BuscaEnderecos {
   BuscaEnderecos._();
   static final instancia = BuscaEnderecos._();
 
-  static const _agente = 'BusBit/1.1 (app livre; Android)';
+  static const _agente = 'BusBit/1.2 (app livre; Android)';
 
   /// Região de Niterói e do Rio (oeste, norte, leste, sul).
   static const _caixa = '-43.80,-22.74,-42.95,-23.09';
