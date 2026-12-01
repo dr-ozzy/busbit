@@ -194,6 +194,8 @@ class TelaSobre extends StatelessWidget {
                 '• Ao buscar um endereço, só o texto digitado é enviado ao Nominatim '
                 '(OpenStreetMap) e ao Photon (komoot), quando você para de digitar ou '
                 'pede a busca.\n'
+                '• Ao marcar um ponto no mapa, só a posição do pino é enviada ao '
+                'Photon, para mostrar o nome da rua.\n'
                 '• Uma vez por dia, ao abrir, o app pergunta ao GitHub se há versão '
                 'nova. Nada seu é enviado; o GitHub vê só o endereço de internet.\n'
                 '• O mapa é baixado dos servidores do OpenStreetMap, que recebem as '

@@ -57,6 +57,35 @@ class BuscaEnderecos {
     return lugares;
   }
 
+  /// Endereço mais próximo de um ponto marcado no mapa (Photon, busca
+  /// reversa). Devolve null sem internet ou se nada for achado.
+  Future<Lugar?> enderecoNoPonto(LatLng ponto) async {
+    final chave =
+        'p:${ponto.latitude.toStringAsFixed(4)},${ponto.longitude.toStringAsFixed(4)}';
+    if (_cache[chave] case final c?) return c.firstOrNull;
+    final espera =
+        const Duration(seconds: 1) - DateTime.now().difference(_ultimo);
+    if (espera > Duration.zero) await Future<void>.delayed(espera);
+    _ultimo = DateTime.now();
+    try {
+      final j = await _get(
+        Uri.https('photon.komoot.io', '/reverse', {
+          'lat': ponto.latitude.toStringAsFixed(6),
+          'lon': ponto.longitude.toStringAsFixed(6),
+          'limit': '1',
+        }),
+      );
+      final lista = j is Map ? j['features'] : null;
+      final l = lista is List && lista.isNotEmpty
+          ? lugarMarcado(lista.first, ponto)
+          : null;
+      _cache[chave] = [?l];
+      return l;
+    } catch (_) {
+      return null;
+    }
+  }
+
   static Future<List<Lugar>?> _tentar(Future<List<Lugar>> Function() f) async {
     try {
       return await f();
@@ -202,6 +231,32 @@ Lugar? lugarPhoton(Object? item, {String? numero}) {
     (c[0] as num).toDouble(),
     cep: p['postcode'] as String?,
     numeroFaltando: p['osm_key'] == 'highway' ? numero : null,
+  );
+}
+
+/// Ponto marcado no mapa: a posição é a do pino; do Photon vêm só a rua e o
+/// bairro, para dar um nome ao ponto.
+Lugar lugarMarcado(Object? item, LatLng ponto) {
+  final p = item is Map ? item['properties'] : null;
+  String? texto(String k) =>
+      p is Map && p[k] is String && (p[k] as String).isNotEmpty
+      ? p[k] as String
+      : null;
+  final rua =
+      texto('street') ??
+      (p is Map && p['osm_key'] == 'highway' ? texto('name') : null);
+  final numero = texto('housenumber');
+  final nome = rua == null
+      ? 'Ponto marcado no mapa'
+      : (numero == null ? 'Perto de $rua' : '$rua, $numero');
+  return Lugar(
+    nome: nome,
+    detalhe: [
+      'Marcado no mapa',
+      ?(texto('district') ?? texto('locality')),
+      ?(texto('city') ?? texto('county')),
+    ].join(' · '),
+    posicao: ponto,
   );
 }
 

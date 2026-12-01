@@ -7,6 +7,7 @@ import '../dados/linha.dart';
 import '../dados/lugares.dart';
 import '../dados/pontos_conhecidos.dart';
 import '../dados/repositorio_linhas.dart';
+import 'tela_marcar_mapa.dart';
 import 'tela_viagem.dart';
 import 'tela_linha.dart';
 import 'tela_linhas.dart';
@@ -126,6 +127,26 @@ class _TelaBuscaState extends State<TelaBusca> {
     }
   }
 
+  /// Abre o mapa com um pino; começa no primeiro endereço achado, se houver,
+  /// para a pessoa só corrigir a posição.
+  Future<void> _marcarNoMapa() async {
+    FocusScope.of(context).unfocus();
+    final lugar = await Navigator.of(context).push<Lugar>(
+      MaterialPageRoute(
+        builder: (_) =>
+            TelaMarcarNoMapa(inicio: _enderecos?.firstOrNull?.posicao),
+      ),
+    );
+    if (lugar != null && mounted) await _escolher(lugar);
+  }
+
+  Widget _itemMarcarNoMapa({String? titulo}) => ListTile(
+    leading: const Icon(Icons.edit_location_alt_outlined),
+    title: Text(titulo ?? 'Marcar no mapa'),
+    subtitle: const Text('Arraste o mapa e escolha o ponto exato'),
+    onTap: _marcarNoMapa,
+  );
+
   @override
   Widget build(BuildContext context) {
     final termos = _termos;
@@ -243,6 +264,7 @@ class _TelaBuscaState extends State<TelaBusca> {
                   subtitle: l.detalhe == null ? null : Text(l.detalhe!),
                   onTap: () => _escolher(l),
                 ),
+              _itemMarcarNoMapa(titulo: 'Lugar errado? Marcar no mapa'),
               Padding(
                 padding: const EdgeInsets.all(8),
                 child: Text(
@@ -319,6 +341,7 @@ class _TelaBuscaState extends State<TelaBusca> {
           subtitle: Text(t.nome),
           onTap: () => _escolher(t),
         ),
+      _itemMarcarNoMapa(),
       if (salvos.recentes.isNotEmpty) ...[
         _Cabecalho('Recentes'),
         for (final r in salvos.recentes)

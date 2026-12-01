@@ -135,4 +135,23 @@ void main() {
     }, numero: '249')!;
     expect(a.nome, 'Academia');
   });
+
+  test('ponto marcado no mapa usa a posição do pino e o nome da rua', () {
+    const pino = LatLng(-22.88, -43.02);
+    final l = lugarMarcado({
+      'geometry': {
+        'coordinates': [-43.0201, -22.8802],
+      },
+      'properties': {
+        'osm_key': 'highway',
+        'name': 'Avenida Abdias José dos Santos',
+        'district': 'Maria Paula',
+        'city': 'São Gonçalo',
+      },
+    }, pino);
+    expect(l.posicao, pino);
+    expect(l.nome, 'Perto de Avenida Abdias José dos Santos');
+    expect(l.detalhe, 'Marcado no mapa · Maria Paula · São Gonçalo');
+    expect(lugarMarcado(null, pino).nome, 'Ponto marcado no mapa');
+  });
 }
