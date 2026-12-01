@@ -22,3 +22,11 @@ subprojects {
 tasks.register<Delete>("clean") {
     delete(rootProject.layout.buildDirectory)
 }
+
+// A verificação "lintVital" das bibliotecas trava com erro interno do lint (falha da ferramenta,
+// não do código). Desligada só ela; o flutter analyze e os testes continuam valendo.
+subprojects {
+    tasks.configureEach {
+        if (name.startsWith("lintVital")) enabled = false
+    }
+}

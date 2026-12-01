@@ -1,17 +1,32 @@
-# busbit
+# BusBit
 
-Transporte público de Niterói e Rio, livre e sem rastreadores
+App de transporte público para Niterói e Rio de Janeiro, para Android, com dados **abertos e oficiais**.
 
-## Getting Started
+- Para onde você quer ir: viagem de ônibus ou de barca, com caminhada, espera e preço.
+- Linhas, paradas e horários; ônibus e BRT em tempo real no mapa.
+- Barcas (Arariboia, Charitas, Praça XV, Paquetá e Cocotá), NitBike e pontos de táxi.
+- Aviso de ônibus chegando e de "desça no próximo ponto".
+- Arte em pixel art 16 bits.
+- **Sem anúncios e sem rastreadores.** Favoritos e lugares ficam no aparelho.
 
-This project is a starting point for a Flutter application.
+## Fontes dos dados
 
-A few resources to get you started if this is your first Flutter project:
+O app cita a fonte de cada informação (tela Mais > Sobre):
 
-- [Learn Flutter](https://docs.flutter.dev/get-started/learn-flutter)
-- [Write your first Flutter app](https://docs.flutter.dev/get-started/codelab)
-- [Flutter learning resources](https://docs.flutter.dev/reference/learning-resources)
+- Niterói: Gêmeo Digital e SIG da Prefeitura de Niterói (ônibus em tempo real, linhas e paradas, NitBike).
+- Rio: MOBILIDADE.RIO / SMTR (GTFS, GTFS-RT e GPS do BRT), CC BY 4.0.
+- Barcas: horários do Consórcio Barcas Rio.
+- Mapa, endereços e pontos de táxi: © colaboradores do OpenStreetMap (ODbL), Nominatim.
 
-For help getting started with Flutter development, view the
-[online documentation](https://docs.flutter.dev/), which offers tutorials,
-samples, guidance on mobile development, and a full API reference.
+## Instalar
+
+Baixe o arquivo `.apk` da [versão mais recente](https://github.com/dr-ozzy/busbit/releases/latest) (para celulares de 64 bits, quase todos desde 2017)
+e abra no celular.
+
+## Compilar
+
+Flutter (canal stable): `flutter build apk --release`.
+
+## Licença
+
+Software livre, sob a [GNU GPL versão 3 ou posterior](LICENSE).
