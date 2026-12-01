@@ -234,4 +234,23 @@ void main() {
     expect(l.detalhe, 'Marcado no mapa · Maria Paula · São Gonçalo');
     expect(lugarMarcado(null, pino).nome, 'Ponto marcado no mapa');
   });
+
+  test('nome popular de rua busca pelo nome do mapa', () {
+    final o = outroNomeDeRua('Av Abdias José dos Santos 120')!;
+    expect(o.consulta, 'Estrada Velha de Maricá 120');
+    expect(outroNomeDeRua('abdias 50')!.consulta, 'Estrada Velha de Maricá 50');
+    expect(outroNomeDeRua('Rua Presidente João Pessoa 249'), isNull);
+    final r = o.renomear(const [
+      Lugar(
+        nome: 'Estrada Velha de Maricá, 120',
+        detalhe: 'Maria Paula · Niterói',
+        posicao: LatLng(-22.876, -43.03),
+      ),
+    ]);
+    expect(r.single.nome, 'Avenida Abdias José dos Santos, 120');
+    expect(
+      r.single.detalhe,
+      'no mapa: Estrada Velha de Maricá · Maria Paula · Niterói',
+    );
+  });
 }

@@ -45,9 +45,13 @@ class BuscaEnderecos {
     _ultimo = DateTime.now();
 
     final numero = numeroDigitado(limpo);
+    // Nome popular de rua que o mapa conhece por outro nome: busca pelo nome
+    // do mapa e mostra o nome que a pessoa digitou.
+    final outro = outroNomeDeRua(limpo);
+    final consulta = outro?.consulta ?? limpo;
     // Os dois pedidos saem juntos; cada um devolve a lista crua do serviço.
-    final pedidoNominatim = rapida ? null : _tentar(() => _nominatim(limpo));
-    final pedidoPhoton = _tentar(() => _photon(limpo));
+    final pedidoNominatim = rapida ? null : _tentar(() => _nominatim(consulta));
+    final pedidoPhoton = _tentar(() => _photon(consulta));
     final nominatim = await pedidoNominatim;
     final photon = await pedidoPhoton;
     if (nominatim == null && photon == null) {
@@ -71,8 +75,9 @@ class BuscaEnderecos {
             ?lugarPhoton(i, numero: numero, vizinhos: vizinhos),
         ],
     ]);
-    _cache[chave] = lugares;
-    return lugares;
+    final saida = outro == null ? lugares : outro.renomear(lugares);
+    _cache[chave] = saida;
+    return saida;
   }
 
   /// Endereço mais próximo de um ponto marcado no mapa (Photon, busca
@@ -263,6 +268,43 @@ String _normal(String s) =>
     aviso: 'nº aproximado (perto do ${perto.numero})',
     base: perto,
   );
+}
+
+/// Ruas com nome popular diferente do nome no OpenStreetMap
+/// (nome popular, como aceitar o que a pessoa digita, nome no mapa).
+final _outrosNomes = [
+  (
+    popular: 'Avenida Abdias José dos Santos',
+    padrao: RegExp(
+      r'(?:av(?:enida)?\.?\s+)?abdias(?:\s+jos[eé])?(?:\s+(?:dos\s+)?santos)?',
+      caseSensitive: false,
+    ),
+    mapa: 'Estrada Velha de Maricá',
+  ),
+];
+
+/// Se o texto usa um nome popular de rua, devolve o texto para buscar (com o
+/// nome do mapa) e uma função que troca de volta o nome nos resultados.
+({String consulta, List<Lugar> Function(List<Lugar>) renomear})? outroNomeDeRua(
+  String texto,
+) {
+  for (final n in _outrosNomes) {
+    if (!n.padrao.hasMatch(texto)) continue;
+    return (
+      consulta: texto.replaceFirst(n.padrao, n.mapa),
+      renomear: (lista) => [
+        for (final l in lista)
+          l.nome.startsWith(n.mapa)
+              ? Lugar(
+                  nome: l.nome.replaceFirst(n.mapa, n.popular),
+                  detalhe: ['no mapa: ${n.mapa}', ?l.detalhe].join(' · '),
+                  posicao: l.posicao,
+                )
+              : l,
+      ],
+    );
+  }
+  return null;
 }
 
 /// Número de casa digitado ("João Pessoa 249" → "249"; "Rua 2 de Maio" →
