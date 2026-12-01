@@ -136,6 +136,86 @@ void main() {
     expect(a.nome, 'Academia');
   });
 
+  test('número que falta no mapa fica perto dos números vizinhos', () {
+    Map<String, Object?> trecho(double lat, double lon, String bairro) => {
+      'geometry': {
+        'coordinates': [lon, lat],
+      },
+      'properties': {
+        'osm_key': 'highway',
+        'name': 'Rua Presidente João Pessoa',
+        'district': bairro,
+        'city': 'Niterói',
+      },
+    };
+    final academia = {
+      'geometry': {
+        'coordinates': [-43.10192, -22.90345],
+      },
+      'properties': {
+        'osm_key': 'leisure',
+        'name': 'Academia',
+        'street': 'Rua Presidente João Pessoa',
+        'housenumber': '211',
+        'district': 'Icaraí',
+        'postcode': '24220-330',
+      },
+    };
+    final brutos = [
+      trecho(-22.8990543, -43.1058292, 'Santa Rosa'),
+      trecho(-22.9000549, -43.1049768, 'Icaraí'),
+      academia,
+    ];
+    final vizinhos = [for (final b in brutos) ?numeroConhecidoPhoton(b)];
+    expect(vizinhos.single.numero, 211);
+
+    final lugares = juntarResultados([
+      [
+        for (final b in brutos)
+          ?lugarPhoton(b, numero: '249', vizinhos: vizinhos),
+      ],
+    ]);
+    // Os trechos viram um só, no ponto do nº 211, e não em Santa Rosa.
+    final rua = lugares.where((l) => l.nome.startsWith('Rua')).single;
+    expect(rua.nome, 'Rua Presidente João Pessoa, 249');
+    expect(rua.posicao, const LatLng(-22.90345, -43.10192));
+    expect(rua.detalhe, startsWith('nº aproximado (perto do 211)'));
+    expect(rua.detalhe, contains('Icaraí'));
+
+    // Entre dois números conhecidos, o ponto fica proporcionalmente no meio.
+    final meio = posicaoPeloVizinho(
+      'Rua A',
+      '150',
+      const LatLng(-22.9, -43.1),
+      const [
+        NumeroConhecido(
+          rua: 'Rua A',
+          numero: 100,
+          posicao: LatLng(-22.9, -43.1),
+        ),
+        NumeroConhecido(
+          rua: 'Rua A',
+          numero: 200,
+          posicao: LatLng(-22.902, -43.1),
+        ),
+      ],
+    )!;
+    expect(meio.posicao.latitude, closeTo(-22.901, 1e-9));
+    expect(meio.aviso, 'nº aproximado (entre o 100 e o 200)');
+
+    // Vizinho muito longe no número não serve.
+    expect(
+      posicaoPeloVizinho('Rua A', '900', const LatLng(-22.9, -43.1), const [
+        NumeroConhecido(
+          rua: 'Rua A',
+          numero: 100,
+          posicao: LatLng(-22.9, -43.1),
+        ),
+      ]),
+      isNull,
+    );
+  });
+
   test('ponto marcado no mapa usa a posição do pino e o nome da rua', () {
     const pino = LatLng(-22.88, -43.02);
     final l = lugarMarcado({

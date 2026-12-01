@@ -45,14 +45,32 @@ class BuscaEnderecos {
     _ultimo = DateTime.now();
 
     final numero = numeroDigitado(limpo);
-    final respostas = await Future.wait([
-      if (!rapida) _tentar(() => _nominatim(limpo, numero)),
-      _tentar(() => _photon(limpo, numero)),
-    ]);
-    if (respostas.every((r) => r == null)) {
+    // Os dois pedidos saem juntos; cada um devolve a lista crua do serviço.
+    final pedidoNominatim = rapida ? null : _tentar(() => _nominatim(limpo));
+    final pedidoPhoton = _tentar(() => _photon(limpo));
+    final nominatim = await pedidoNominatim;
+    final photon = await pedidoPhoton;
+    if (nominatim == null && photon == null) {
       throw http.ClientException('Sem resposta dos serviços de endereço');
     }
-    final lugares = juntarResultados([for (final r in respostas) ?r]);
+    // Números de casa que existem no mapa (dos dois serviços), usados para
+    // posicionar um número que o mapa não tem.
+    final vizinhos = [
+      for (final i in nominatim ?? const []) ?numeroConhecidoNominatim(i),
+      for (final i in photon ?? const []) ?numeroConhecidoPhoton(i),
+    ];
+    final lugares = juntarResultados([
+      if (nominatim != null)
+        [
+          for (final i in nominatim)
+            ?lugarNominatim(i, numero: numero, vizinhos: vizinhos),
+        ],
+      if (photon != null)
+        [
+          for (final i in photon)
+            ?lugarPhoton(i, numero: numero, vizinhos: vizinhos),
+        ],
+    ]);
     _cache[chave] = lugares;
     return lugares;
   }
@@ -86,7 +104,7 @@ class BuscaEnderecos {
     }
   }
 
-  static Future<List<Lugar>?> _tentar(Future<List<Lugar>> Function() f) async {
+  static Future<T?> _tentar<T>(Future<T> Function() f) async {
     try {
       return await f();
     } catch (_) {
@@ -104,7 +122,7 @@ class BuscaEnderecos {
     return jsonDecode(utf8.decode(r.bodyBytes));
   }
 
-  Future<List<Lugar>> _nominatim(String texto, String? numero) async {
+  Future<List<Object?>> _nominatim(String texto) async {
     final lista = await _get(
       Uri.https('nominatim.openstreetmap.org', '/search', {
         'q': texto,
@@ -117,13 +135,10 @@ class BuscaEnderecos {
         'accept-language': 'pt-BR',
       }),
     );
-    return [
-      if (lista is List)
-        for (final item in lista) ?lugarNominatim(item, numero: numero),
-    ];
+    return lista is List ? lista : const [];
   }
 
-  Future<List<Lugar>> _photon(String texto, String? numero) async {
+  Future<List<Object?>> _photon(String texto) async {
     final j = await _get(
       Uri.https('photon.komoot.io', '/api/', {
         'q': texto,
@@ -134,11 +149,120 @@ class BuscaEnderecos {
       }),
     );
     final lista = j is Map ? j['features'] : null;
-    return [
-      if (lista is List)
-        for (final item in lista) ?lugarPhoton(item, numero: numero),
-    ];
+    return lista is List ? lista : const [];
   }
+}
+
+/// Endereço com número que existe no mapa (casa, loja, prédio).
+class NumeroConhecido {
+  const NumeroConhecido({
+    required this.rua,
+    required this.numero,
+    required this.posicao,
+    this.bairro,
+    this.cep,
+  });
+
+  final String rua;
+  final int numero;
+  final LatLng posicao;
+  final String? bairro;
+  final String? cep;
+}
+
+int? _inteiro(Object? numero) =>
+    int.tryParse(RegExp(r'\d+').stringMatch('${numero ?? ''}') ?? '');
+
+NumeroConhecido? numeroConhecidoPhoton(Object? item) {
+  if (item is! Map) return null;
+  final geo = item['geometry'], p = item['properties'];
+  if (geo is! Map || p is! Map) return null;
+  final c = geo['coordinates'];
+  final numero = _inteiro(p['housenumber']);
+  if (c is! List || c.length < 2 || c[0] is! num || c[1] is! num) return null;
+  if (p['street'] is! String || numero == null) return null;
+  return NumeroConhecido(
+    rua: p['street'] as String,
+    numero: numero,
+    posicao: LatLng((c[1] as num).toDouble(), (c[0] as num).toDouble()),
+    bairro: (p['district'] ?? p['locality']) as String?,
+    cep: p['postcode'] as String?,
+  );
+}
+
+NumeroConhecido? numeroConhecidoNominatim(Object? item) {
+  if (item is! Map || item['address'] is! Map) return null;
+  final e = item['address'] as Map;
+  final lat = double.tryParse('${item['lat']}');
+  final lon = double.tryParse('${item['lon']}');
+  final numero = _inteiro(e['house_number']);
+  if (lat == null || lon == null || numero == null) return null;
+  if (e['road'] is! String) return null;
+  return NumeroConhecido(
+    rua: e['road'] as String,
+    numero: numero,
+    posicao: LatLng(lat, lon),
+    bairro:
+        (e['suburb'] ?? e['neighbourhood'] ?? e['city_district']) as String?,
+    cep: e['postcode'] as String?,
+  );
+}
+
+String _normal(String s) =>
+    s.toLowerCase().trim().replaceAll(RegExp(r'\s+'), ' ');
+
+/// Posição de um número que o mapa não tem, a partir dos números vizinhos da
+/// mesma rua (a menos de 2,5 km do trecho achado): entre dois números
+/// conhecidos, o ponto fica proporcionalmente entre eles; com um só, fica
+/// nele, se a diferença for de até 150. Sem vizinhos, devolve null.
+({LatLng posicao, String? aviso, NumeroConhecido base})? posicaoPeloVizinho(
+  String rua,
+  String numeroTexto,
+  LatLng trecho,
+  List<NumeroConhecido> vizinhos,
+) {
+  final pedido = _inteiro(numeroTexto);
+  if (pedido == null) return null;
+  const distancia = Distance();
+  final alvo = _normal(rua);
+  final mesmos =
+      vizinhos
+          .where(
+            (v) =>
+                _normal(v.rua) == alvo && distancia(v.posicao, trecho) < 2500,
+          )
+          .toList()
+        ..sort((a, b) => a.numero.compareTo(b.numero));
+  NumeroConhecido? antes, depois;
+  for (final v in mesmos) {
+    if (v.numero <= pedido) {
+      antes = v;
+    } else {
+      depois ??= v;
+    }
+  }
+  if (antes != null && antes.numero == pedido) {
+    return (posicao: antes.posicao, aviso: null, base: antes);
+  }
+  if (antes != null && depois != null) {
+    final t = (pedido - antes.numero) / (depois.numero - antes.numero);
+    final a = antes.posicao, b = depois.posicao;
+    return (
+      posicao: LatLng(
+        a.latitude + (b.latitude - a.latitude) * t,
+        a.longitude + (b.longitude - a.longitude) * t,
+      ),
+      aviso: 'nº aproximado (entre o ${antes.numero} e o ${depois.numero})',
+      base: t < 0.5 ? antes : depois,
+    );
+  }
+  final perto = antes ?? depois;
+  if (perto == null || (perto.numero - pedido).abs() > 150) return null;
+  return (
+    posicao: perto.posicao,
+    aviso: 'nº aproximado (perto do ${perto.numero})',
+    base: perto,
+  );
 }
 
 /// Número de casa digitado ("João Pessoa 249" → "249"; "Rua 2 de Maio" →
@@ -173,7 +297,11 @@ List<Lugar> juntarResultados(List<List<Lugar>> listas, {int limite = 10}) {
 /// [numero]: número de casa digitado pela pessoa. Se o resultado for uma rua
 /// sem esse número no mapa, o nome ganha o número e o detalhe avisa que o
 /// ponto é aproximado.
-Lugar? lugarNominatim(Object? item, {String? numero}) {
+Lugar? lugarNominatim(
+  Object? item, {
+  String? numero,
+  List<NumeroConhecido> vizinhos = const [],
+}) {
   if (item is! Map) return null;
   final lat = double.tryParse('${item['lat']}');
   final lon = double.tryParse('${item['lon']}');
@@ -207,10 +335,15 @@ Lugar? lugarNominatim(Object? item, {String? numero}) {
     lon,
     cep: cep,
     numeroFaltando: item['category'] == 'highway' ? numero : null,
+    vizinhos: vizinhos,
   );
 }
 
-Lugar? lugarPhoton(Object? item, {String? numero}) {
+Lugar? lugarPhoton(
+  Object? item, {
+  String? numero,
+  List<NumeroConhecido> vizinhos = const [],
+}) {
   if (item is! Map) return null;
   final geo = item['geometry'], p = item['properties'];
   if (geo is! Map || p is! Map) return null;
@@ -231,6 +364,7 @@ Lugar? lugarPhoton(Object? item, {String? numero}) {
     (c[0] as num).toDouble(),
     cep: p['postcode'] as String?,
     numeroFaltando: p['osm_key'] == 'highway' ? numero : null,
+    vizinhos: vizinhos,
   );
 }
 
@@ -269,19 +403,36 @@ Lugar _montar(
   double lon, {
   String? cep,
   String? numeroFaltando,
+  List<NumeroConhecido> vizinhos = const [],
 }) {
-  // Rua achada sem o número pedido: o ponto do mapa fica num trecho da rua.
-  final aproximado = numeroFaltando != null && !nome.contains(RegExp(r'\d'));
+  // Rua achada sem o número pedido: o ponto do mapa fica num trecho da rua,
+  // ou perto dos números vizinhos que o mapa tem.
+  final semNumero = numeroFaltando != null && !nome.contains(RegExp(r'\d'));
+  final ajuste = semNumero
+      ? posicaoPeloVizinho(
+          rua ?? nome,
+          numeroFaltando,
+          LatLng(lat, lon),
+          vizinhos,
+        )
+      : null;
+  final aviso = !semNumero
+      ? null
+      : ajuste == null
+      ? 'nº aproximado (o mapa não tem esse número)'
+      : ajuste.aviso;
+  final base = ajuste?.base;
+  final cepFinal = base?.cep ?? cep;
   final detalhe = [
-    if (aproximado) 'nº aproximado (o mapa não tem esse número)',
+    ?aviso,
     if (rua != null && !nome.startsWith(rua)) rua,
-    ?bairro,
+    ?(base?.bairro ?? bairro),
     ?cidade,
-    if (cep != null && cep.isNotEmpty) 'CEP $cep',
+    if (cepFinal != null && cepFinal.isNotEmpty) 'CEP $cepFinal',
   ].join(' · ');
   return Lugar(
-    nome: aproximado ? '$nome, $numeroFaltando' : nome,
+    nome: semNumero ? '$nome, $numeroFaltando' : nome,
     detalhe: detalhe.isEmpty ? null : detalhe,
-    posicao: LatLng(lat, lon),
+    posicao: ajuste?.posicao ?? LatLng(lat, lon),
   );
 }
