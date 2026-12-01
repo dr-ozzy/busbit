@@ -1,5 +1,8 @@
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:url_launcher/url_launcher.dart';
+
+import '../dados/atualizacao.dart';
 
 import '../dados/chegadas.dart';
 import '../dados/favoritos.dart';
@@ -36,6 +39,7 @@ class _TelaInicioState extends State<TelaInicio> {
     repo.linhas().then((l) {
       if (mounted) setState(() => _linhas = {for (final x in l) x.id: x});
     });
+    Atualizacao.instancia.verificar();
   }
 
   void _abrir(Widget tela) =>
@@ -49,6 +53,7 @@ class _TelaInicioState extends State<TelaInicio> {
         LugaresSalvos.instancia,
         Favoritos.instancia,
         TempoReal.instancia,
+        Atualizacao.instancia,
       ]),
       builder: (context, _) {
         final salvos = LugaresSalvos.instancia;
@@ -62,6 +67,8 @@ class _TelaInicioState extends State<TelaInicio> {
             ),
             SliverList.list(
               children: [
+                if (Atualizacao.instancia.aviso case final v?)
+                  AvisoAtualizacao(versao: v),
                 _Titulo('Atalhos'),
                 _AtalhoLugar(
                   icone: Icons.home_outlined,
@@ -342,6 +349,67 @@ class _ParadaFavorita extends StatelessWidget {
       ),
       trailing: const Icon(Icons.chevron_right),
       onTap: aoTocar,
+    );
+  }
+}
+
+/// Cartão "Nova versão" no alto da tela inicial.
+class AvisoAtualizacao extends StatelessWidget {
+  const AvisoAtualizacao({super.key, required this.versao});
+  final VersaoPublicada versao;
+
+  @override
+  Widget build(BuildContext context) {
+    final cores = Theme.of(context).colorScheme;
+    return Card(
+      margin: const EdgeInsets.fromLTRB(16, 16, 16, 0),
+      color: cores.primaryContainer,
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(16, 12, 8, 4),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                Icon(Icons.system_update, color: cores.onPrimaryContainer),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Text(
+                    'Nova versão do BusBit: ${versao.versao}',
+                    style: Theme.of(context).textTheme.titleMedium
+                        ?.copyWith(color: cores.onPrimaryContainer),
+                  ),
+                ),
+              ],
+            ),
+            Padding(
+              padding: const EdgeInsets.only(left: 36, top: 4, right: 8),
+              child: Text(
+                'Baixe o arquivo e toque em Atualizar. Seus favoritos '
+                'continuam no celular.',
+                style: TextStyle(color: cores.onPrimaryContainer),
+              ),
+            ),
+            Row(
+              mainAxisAlignment: MainAxisAlignment.end,
+              children: [
+                TextButton(
+                  onPressed: Atualizacao.instancia.dispensar,
+                  child: const Text('Agora não'),
+                ),
+                FilledButton.icon(
+                  icon: const Icon(Icons.download),
+                  label: const Text('Baixar atualização'),
+                  onPressed: () => launchUrl(
+                    Uri.parse(versao.endereco),
+                    mode: LaunchMode.externalApplication,
+                  ),
+                ),
+              ],
+            ),
+          ],
+        ),
+      ),
     );
   }
 }

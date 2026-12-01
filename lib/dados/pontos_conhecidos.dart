@@ -154,10 +154,11 @@ class PontosConhecidos {
 
   /// Se a leitura falhar, a próxima busca tenta de novo.
   Future<List<PontoConhecido>> pontos() =>
-      _pontos ??= _carregar()..catchError((Object _) {
-        _pontos = null;
-        return const <PontoConhecido>[];
-      });
+      _pontos ??= _carregar()
+        ..catchError((Object _) {
+          _pontos = null;
+          return const <PontoConhecido>[];
+        });
 
   // Gzip com extensão ".dados": o Android tira o ".gz" do nome ao montar o
   // APK, e o arquivo deixaria de ser achado.

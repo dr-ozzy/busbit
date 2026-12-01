@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import '../dados/atualizacao.dart';
 import '../dados/barcas.dart';
 import '../dados/busca_enderecos.dart';
 import '../dados/lugares.dart';
@@ -40,6 +41,7 @@ class TelaMais extends StatelessWidget {
               context,
             ).push(MaterialPageRoute<void>(builder: (_) => const TelaSobre())),
           ),
+          const _ProcurarAtualizacao(),
           ListTile(
             leading: const Icon(Icons.history_toggle_off),
             title: const Text('Apagar destinos recentes'),
@@ -53,6 +55,57 @@ class TelaMais extends StatelessWidget {
             },
           ),
         ],
+      ),
+    );
+  }
+}
+
+/// "Procurar atualização": consulta o GitHub na hora e diz o resultado.
+class _ProcurarAtualizacao extends StatelessWidget {
+  const _ProcurarAtualizacao();
+
+  Future<void> _procurar(BuildContext context) async {
+    final mensagens = ScaffoldMessenger.of(context);
+    mensagens.showSnackBar(
+      const SnackBar(content: Text('Procurando versão nova...')),
+    );
+    String texto;
+    SnackBarAction? acao;
+    try {
+      final nova = await Atualizacao.instancia.verificar(forcar: true);
+      if (nova == null) {
+        texto = 'Você já tem a versão mais recente.';
+      } else {
+        texto = 'Nova versão ${nova.versao} disponível.';
+        acao = SnackBarAction(
+          label: 'Baixar',
+          onPressed: () => launchUrl(
+            Uri.parse(nova.endereco),
+            mode: LaunchMode.externalApplication,
+          ),
+        );
+      }
+    } catch (_) {
+      texto = 'Sem resposta do GitHub. Confira a internet e tente de novo.';
+    }
+    mensagens
+      ..hideCurrentSnackBar()
+      ..showSnackBar(SnackBar(content: Text(texto), action: acao));
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return FutureBuilder<String>(
+      future: Atualizacao.instancia.versaoInstalada(),
+      builder: (context, versao) => ListTile(
+        leading: const Icon(Icons.system_update_outlined),
+        title: const Text('Procurar atualização'),
+        subtitle: Text(
+          versao.hasData
+              ? 'Versão ${versao.data} instalada'
+              : 'Versão instalada',
+        ),
+        onTap: () => _procurar(context),
       ),
     );
   }
@@ -140,6 +193,8 @@ class TelaSobre extends StatelessWidget {
                 '• Lugares conhecidos são buscados dentro do próprio app, sem internet.\n'
                 '• Ao buscar um endereço, só o texto digitado é enviado ao Nominatim '
                 '(OpenStreetMap) e ao Photon (komoot), e só quando você pede a busca.\n'
+                '• Uma vez por dia, ao abrir, o app pergunta ao GitHub se há versão '
+                'nova. Nada seu é enviado; o GitHub vê só o endereço de internet.\n'
                 '• O mapa é baixado dos servidores do OpenStreetMap, que recebem as '
                 'áreas do mapa que você vê.\n'
                 '• A posição dos ônibus vem das prefeituras de Niterói e do Rio.',
