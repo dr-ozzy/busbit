@@ -27,11 +27,16 @@ void main() {
     expect(exato.first.detalhe, contains('Niterói'));
     expect(exato.first.detalhe, isNot(contains('aproximado')));
 
-    final interp = buscarRuasCnefe(ruas, 'João Pessoa 249');
+    final interp = buscarRuasCnefe(ruas, 'Presidente João Pessoa 249');
     expect(interp, isNotEmpty);
     expect(interp.first.nome, 'Rua Presidente João Pessoa, 249');
     expect(interp.first.detalhe, contains('Icaraí'));
     expect(interp.first.detalhe, startsWith('nº aproximado'));
+
+    final comBairro = buscarRuasCnefe(ruas, 'João Pessoa 249 Icaraí');
+    expect(comBairro, isNotEmpty);
+    expect(comBairro.first.detalhe, contains('Icaraí'));
+    expect(comBairro.first.detalhe, contains('Niterói'));
   });
 
   test('busca aceita abreviações e CEP', () {

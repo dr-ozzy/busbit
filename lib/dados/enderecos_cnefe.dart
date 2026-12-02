@@ -292,6 +292,7 @@ class RuaCnefe {
     final n = int.tryParse(naVirgula.group(1)!);
     final resto =
         '${limpo.substring(0, naVirgula.start)} ${limpo.substring(naVirgula.end)}'
+            .replaceAll(RegExp(r'\s+'), ' ')
             .trim();
     if (n != null && n > 0 && resto.isNotEmpty) {
       return (rua: resto, numero: n);
