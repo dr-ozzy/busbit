@@ -413,8 +413,53 @@ List<Lugar> buscarRuasCnefe(
 
   final outro = outroNomeDeRua(limpo);
   final consulta = outro?.consulta ?? limpo;
-  final separado = separarRuaENumero(consulta);
-  final termos = palavrasRuaCnefe(separado.rua);
+  var separado = separarRuaENumero(consulta);
+  var resultados = _buscarPorTermosENumero(
+    ruas,
+    separado.rua,
+    separado.numero,
+    limite: limite,
+  );
+  // Se digitou "<rua> <numero> <bairro>" sem vírgula (ex.: "João Pessoa 249 Icaraí"),
+  // o número no meio não entra no nome da rua: tenta extrair o último número
+  // isolado que não faça parte de data ("2 de Maio").
+  if (resultados.isEmpty && separado.numero == null) {
+    final meio = _extrairNumeroNoMeio(consulta);
+    if (meio != null) {
+      resultados = _buscarPorTermosENumero(
+        ruas,
+        meio.rua,
+        meio.numero,
+        limite: limite,
+      );
+    }
+  }
+  return outro == null ? resultados : outro.renomear(resultados);
+}
+
+({String rua, int numero})? _extrairNumeroNoMeio(String texto) {
+  final matches = RegExp(
+    r'(?:^|\s)(?:n[ºo°]?\.?\s*)?(\d{1,5})(?=\s+(?!de\b)\S)',
+    caseSensitive: false,
+  ).allMatches(texto).toList();
+  if (matches.isEmpty) return null;
+  final m = matches.last;
+  final n = int.tryParse(m.group(1)!);
+  if (n == null || n <= 0) return null;
+  final resto = '${texto.substring(0, m.start)} ${texto.substring(m.end)}'
+      .replaceAll(RegExp(r'\s+'), ' ')
+      .trim();
+  if (resto.isEmpty) return null;
+  return (rua: resto, numero: n);
+}
+
+List<Lugar> _buscarPorTermosENumero(
+  List<RuaCnefe> ruas,
+  String textoRua,
+  int? numeroPedido, {
+  required int limite,
+}) {
+  final termos = palavrasRuaCnefe(textoRua);
   if (termos.isEmpty || termos.join().length < 2) return const [];
 
   final achados = <(int, RuaCnefe)>[];
@@ -431,11 +476,11 @@ List<Lugar> buscarRuasCnefe(
 
   // Se houver número pedido, reordena apenas as melhores candidatas de texto
   // para evitar decodificar milhares de ruas quando a busca for genérica.
-  final candidatos = separado.numero == null
+  final candidatos = numeroPedido == null
       ? achados.take(limite * 3).toList()
       : [
           for (final (pts, r) in achados.take(60))
-            (pts + r.bonusNumero(separado.numero!), r),
+            (pts + r.bonusNumero(numeroPedido), r),
         ]
     ..sort((a, b) {
       final c = b.$1.compareTo(a.$1);
@@ -446,14 +491,14 @@ List<Lugar> buscarRuasCnefe(
 
   final lugares = <Lugar>[];
   for (final (_, r) in candidatos) {
-    final l = r.paraLugar(numeroPedido: separado.numero);
+    final l = r.paraLugar(numeroPedido: numeroPedido);
     if (lugares.any((s) => s.nome == l.nome && s.detalhe == l.detalhe)) {
       continue;
     }
     lugares.add(l);
     if (lugares.length == limite) break;
   }
-  return outro == null ? lugares : outro.renomear(lugares);
+  return lugares;
 }
 
 Lugar? ruaMaisProximaCnefe(List<RuaCnefe> ruas, LatLng ponto) {

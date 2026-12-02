@@ -37,6 +37,9 @@ void main() {
     expect(comBairro, isNotEmpty);
     expect(comBairro.first.detalhe, contains('Icaraí'));
     expect(comBairro.first.detalhe, contains('Niterói'));
+
+    final comData = buscarRuasCnefe(ruas, 'Rua 2 de Maio');
+    expect(comData, isNotEmpty);
   });
 
   test('busca aceita abreviações e CEP', () {
