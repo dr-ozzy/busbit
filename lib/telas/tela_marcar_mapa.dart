@@ -5,6 +5,7 @@ import 'package:latlong2/latlong.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../dados/busca_enderecos.dart';
+import '../dados/enderecos_cnefe.dart';
 import '../dados/localizacao.dart';
 import '../dados/lugares.dart';
 import 'componentes_mapa.dart';
@@ -160,7 +161,9 @@ class _TelaMarcarNoMapaState extends State<TelaMarcarNoMapa> {
                   left: 0,
                   right: 0,
                   bottom: 0,
-                  child: CreditosMapa(dados: fonteEnderecos),
+                  child: CreditosMapa(
+                    dados: '$fonteEnderecos · $fonteEnderecosCnefe',
+                  ),
                 ),
               ],
             ),

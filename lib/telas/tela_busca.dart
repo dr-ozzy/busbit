@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:material_ui/material_ui.dart';
 
 import '../dados/busca_enderecos.dart';
+import '../dados/enderecos_cnefe.dart';
 import '../dados/linha.dart';
 import '../dados/lugares.dart';
 import '../dados/pontos_conhecidos.dart';
@@ -16,9 +17,9 @@ import 'tela_parada.dart';
 /// O que a busca deve fazer com o lugar escolhido.
 enum ModoBusca { destino, origem, definirCasa, definirTrabalho }
 
-/// Busca de destino: lugares conhecidos, paradas e linhas no próprio celular
-/// (enquanto digita) e endereços pela internet: busca rápida quando a pessoa
-/// para de digitar e busca completa ao tocar em "Buscar endereço".
+/// Busca de destino: lugares conhecidos, paradas, linhas e endereços do IBGE
+/// no próprio celular (enquanto digita) e apoio pela internet (Photon e
+/// Nominatim) ao tocar em "Buscar na internet" ou quando não há resultado local.
 class TelaBusca extends StatefulWidget {
   const TelaBusca({super.key, this.modo = ModoBusca.destino});
   final ModoBusca modo;
@@ -31,7 +32,8 @@ class _TelaBuscaState extends State<TelaBusca> {
   final _texto = TextEditingController();
   List<Linha> _linhas = const [];
   List<IndiceParada> _paradas = const [];
-  List<Lugar>? _enderecos;
+  List<Lugar> _enderecosCnefe = const [];
+  List<Lugar>? _enderecosOnline;
   List<Lugar> _conhecidos = const [];
   bool _buscandoEndereco = false;
   String? _erroEndereco;
@@ -47,6 +49,7 @@ class _TelaBuscaState extends State<TelaBusca> {
     repo.paradas().then((p) {
       if (mounted) setState(() => _paradas = p.values.toList());
     });
+    EnderecosCnefe.instancia.ruas();
   }
 
   @override
@@ -60,25 +63,49 @@ class _TelaBuscaState extends State<TelaBusca> {
       semAcentos(_texto.text).toLowerCase().split(RegExp(r'\s+'))
         ..removeWhere((t) => t.isEmpty);
 
+  List<Lugar>? get _enderecos {
+    if (_texto.text.trim().length < 3) return null;
+    if (_enderecosCnefe.isEmpty && _enderecosOnline == null) return null;
+    final online = _enderecosOnline;
+    if (online == null || online.isEmpty) return _enderecosCnefe;
+    return [
+      ..._enderecosCnefe,
+      for (final l in online)
+        if (!_enderecosCnefe.any((c) => c.mesmoLugar(l) || c.nome == l.nome)) l,
+    ].take(12).toList();
+  }
+
   Future<void> _buscarConhecidos() async {
     final texto = _texto.text;
     final r = await PontosConhecidos.instancia.buscar(texto);
     if (mounted && texto == _texto.text) setState(() => _conhecidos = r);
   }
 
-  /// Busca rápida (só Photon), 1 segundo depois de a pessoa parar de digitar.
+  Future<void> _buscarEnderecosCnefe() async {
+    final texto = _texto.text;
+    if (texto.trim().length < 3) {
+      if (mounted) setState(() => _enderecosCnefe = const []);
+      return;
+    }
+    final r = await EnderecosCnefe.instancia.buscar(texto);
+    if (mounted && texto == _texto.text) setState(() => _enderecosCnefe = r);
+  }
+
+  /// Busca rápida (só Photon), 1 segundo depois de a pessoa parar de digitar,
+  /// apenas quando a base local do IBGE não encontrou endereço.
   void _agendarBuscaRapida() {
     _pausa?.cancel();
     if (_texto.text.trim().length < 4) return;
     _pausa = Timer(const Duration(seconds: 1), () async {
       final texto = _texto.text;
+      if (_enderecosCnefe.isNotEmpty) return;
       try {
         final r = await BuscaEnderecos.instancia.buscar(texto, rapida: true);
         if (mounted && texto == _texto.text && !_buscandoEndereco) {
-          setState(() => _enderecos = r);
+          setState(() => _enderecosOnline = r);
         }
       } catch (_) {
-        // Sem internet: a pessoa ainda pode tocar em "Buscar endereço".
+        // Sem internet: a pessoa ainda pode tocar em "Buscar na internet".
       }
     });
   }
@@ -94,7 +121,7 @@ class _TelaBuscaState extends State<TelaBusca> {
     });
     try {
       final r = await BuscaEnderecos.instancia.buscar(texto);
-      if (mounted && texto == _texto.text) setState(() => _enderecos = r);
+      if (mounted && texto == _texto.text) setState(() => _enderecosOnline = r);
     } catch (_) {
       if (mounted) {
         setState(
@@ -184,8 +211,12 @@ class _TelaBuscaState extends State<TelaBusca> {
             border: InputBorder.none,
           ),
           onChanged: (_) {
-            setState(() => _enderecos = null);
+            setState(() {
+              _enderecosOnline = null;
+              _erroEndereco = null;
+            });
             _buscarConhecidos();
+            _buscarEnderecosCnefe();
             _agendarBuscaRapida();
           },
           onSubmitted: (_) => _buscarEndereco(),
@@ -198,7 +229,9 @@ class _TelaBuscaState extends State<TelaBusca> {
               onPressed: () => setState(() {
                 _pausa?.cancel();
                 _texto.clear();
-                _enderecos = null;
+                _enderecosCnefe = const [];
+                _enderecosOnline = null;
+                _erroEndereco = null;
                 _conhecidos = const [];
               }),
             ),
@@ -232,12 +265,12 @@ class _TelaBuscaState extends State<TelaBusca> {
                       )
                     : const Icon(Icons.travel_explore),
                 title: Text(
-                  _enderecos == null
-                      ? 'Buscar endereço: "${_texto.text.trim()}"'
+                  _enderecosOnline == null
+                      ? 'Buscar na internet: "${_texto.text.trim()}"'
                       : 'Não achou? Buscar em mais um serviço',
                 ),
                 subtitle: const Text(
-                  'Ruas e números; usa a internet (OpenStreetMap)',
+                  'Para comércios ou ruas recentes (OpenStreetMap)',
                 ),
                 onTap: _buscandoEndereco ? null : _buscarEndereco,
               ),
@@ -249,15 +282,15 @@ class _TelaBuscaState extends State<TelaBusca> {
                   style: TextStyle(color: tema.colorScheme.error),
                 ),
               ),
-            if (_enderecos != null) ...[
+            if (_enderecos case final enderecos?) ...[
               _Cabecalho('Endereços'),
-              if (_enderecos!.isEmpty)
+              if (enderecos.isEmpty)
                 const ListTile(
                   title: Text(
                     'Nenhum endereço encontrado em Niterói ou no Rio.',
                   ),
                 ),
-              for (final l in _enderecos!)
+              for (final l in enderecos)
                 ListTile(
                   leading: const Icon(Icons.place_outlined),
                   title: Text(l.nome),
@@ -268,7 +301,9 @@ class _TelaBuscaState extends State<TelaBusca> {
               Padding(
                 padding: const EdgeInsets.all(8),
                 child: Text(
-                  fonteEnderecos,
+                  _enderecosOnline == null
+                      ? fonteEnderecosCnefe
+                      : '$fonteEnderecosCnefe\n$fonteEnderecos',
                   style: tema.textTheme.labelSmall,
                   textAlign: TextAlign.center,
                 ),
@@ -356,9 +391,9 @@ class _TelaBuscaState extends State<TelaBusca> {
         padding: EdgeInsets.all(16),
         child: Text(
           'Digite o nome de um lugar, uma parada, um número de linha ou um '
-          'endereço. Lugares conhecidos, paradas e linhas aparecem enquanto você '
-          'digita. Endereços aparecem quando você para de digitar; se não '
-          'achar, toque em "Buscar endereço" ou na tecla de busca do teclado.',
+          'endereço (rua e número ou CEP). Lugares, paradas, linhas e '
+          'endereços de Niterói e Rio aparecem enquanto você digita, sem '
+          'internet. Para comércios ou ruas recentes, toque em "Buscar na internet".',
         ),
       ),
     ];

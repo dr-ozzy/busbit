@@ -4,6 +4,7 @@ import 'package:url_launcher/url_launcher.dart';
 import '../dados/atualizacao.dart';
 import '../dados/barcas.dart';
 import '../dados/busca_enderecos.dart';
+import '../dados/enderecos_cnefe.dart';
 import '../dados/lugares.dart';
 import '../dados/nitbike.dart';
 import '../dados/pontos_conhecidos.dart';
@@ -174,8 +175,13 @@ class TelaSobre extends StatelessWidget {
               'https://barcasrio.com.br/',
             ),
             fonte(
+              fonteEnderecosCnefe,
+              'Ruas, bairros, CEPs e números de porta de Niterói e do Rio (guardados no app)',
+              'https://www.ibge.gov.br/estatisticas/sociais/habitacao/38734-cadastro-nacional-de-enderecos-para-fins-estatisticos.html',
+            ),
+            fonte(
               fonteEnderecos,
-              'Busca de endereços pela internet',
+              'Busca complementar de endereços e comércios pela internet',
               'https://nominatim.org/',
             ),
             fonte(
@@ -190,12 +196,12 @@ class TelaSobre extends StatelessWidget {
               child: Text(
                 '• O BusBit não coleta nem envia dados seus.\n'
                 '• Favoritos, Casa, Trabalho e destinos recentes ficam só neste celular.\n'
-                '• Lugares conhecidos são buscados dentro do próprio app, sem internet.\n'
-                '• Ao buscar um endereço, só o texto digitado é enviado ao Nominatim '
-                '(OpenStreetMap) e ao Photon (komoot), quando você para de digitar ou '
-                'pede a busca.\n'
+                '• Lugares conhecidos e endereços do IBGE (ruas, CEPs e números de '
+                'Niterói e Rio) são buscados dentro do próprio app, sem internet.\n'
+                '• Quando a base local não acha ou você toca em "Buscar na internet", '
+                'só o texto digitado é enviado ao Nominatim (OpenStreetMap) e ao Photon (komoot).\n'
                 '• Ao marcar um ponto no mapa, só a posição do pino é enviada ao '
-                'Photon, para mostrar o nome da rua.\n'
+                'Photon, para mostrar o nome da rua (ou consultada no IBGE offline).\n'
                 '• Uma vez por dia, ao abrir, o app pergunta ao GitHub se há versão '
                 'nova. Nada seu é enviado; o GitHub vê só o endereço de internet.\n'
                 '• O mapa é baixado dos servidores do OpenStreetMap, que recebem as '

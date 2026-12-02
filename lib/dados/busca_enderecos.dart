@@ -3,10 +3,11 @@ import 'dart:convert';
 import 'package:http/http.dart' as http;
 import 'package:latlong2/latlong.dart';
 
+import 'enderecos_cnefe.dart';
 import 'lugares.dart';
 
 const fonteEnderecos =
-    'Endereços: Nominatim e Photon © colaboradores do OpenStreetMap (ODbL)';
+    'Endereços pela internet: Nominatim e Photon © colaboradores do OpenStreetMap (ODbL)';
 
 /// Busca de endereços na internet, em dois serviços livres que usam o
 /// OpenStreetMap:
@@ -101,11 +102,13 @@ class BuscaEnderecos {
       final lista = j is Map ? j['features'] : null;
       final l = lista is List && lista.isNotEmpty
           ? lugarMarcado(lista.first, ponto)
-          : null;
+          : await EnderecosCnefe.instancia.maisProximo(ponto);
       _cache[chave] = [?l];
       return l;
     } catch (_) {
-      return null;
+      final l = await EnderecosCnefe.instancia.maisProximo(ponto);
+      if (l != null) _cache[chave] = [l];
+      return l;
     }
   }
 

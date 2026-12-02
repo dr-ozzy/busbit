@@ -17,7 +17,8 @@ O app cita a fonte de cada informação (tela Mais > Sobre):
 - Rio: MOBILIDADE.RIO / SMTR (GTFS, GTFS-RT e GPS do BRT), CC BY 4.0.
 - Barcas: horários do Consórcio Barcas Rio.
 - Mapa, lugares conhecidos e pontos de táxi: © colaboradores do OpenStreetMap (ODbL).
-- Busca de endereços pela internet: Nominatim e Photon (komoot), ambos com dados do OpenStreetMap.
+- Endereços offline (ruas, bairros, CEPs e números de porta de Niterói e Rio): IBGE — CNEFE (Censo Demográfico 2022), em `assets/dados/enderecos.dados` (`ferramentas/gerar_enderecos_cnefe.py`).
+- Busca complementar de endereços e comércios pela internet: Nominatim e Photon (komoot), ambos com dados do OpenStreetMap.
 
 A busca de lugares (terminais, órgãos públicos, hospitais, praças) funciona sem internet, com uma lista tirada do OpenStreetMap (`assets/dados/pontos.dados`, gerada pelos scripts `ferramentas/pontos_*.py`) e completada à mão com nomes populares (`assets/dados/pontos_extra.tsv`).
 

@@ -51,3 +51,20 @@ app.*.map.json
 PLANO.md
 DECISOES.md
 CONTINUAR.md
+AGENTS.md
+*.vbs
+
+# Segredos, chaves e bancos locais
+google-services.json
+GoogleService-Info.plist
+key.properties
+local.properties
+*.jks
+*.keystore
+*.pem
+*.p12
+.env*
+*.db
+*.sqlite*
+*.apk
+*.aab
