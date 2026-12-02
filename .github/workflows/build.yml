@@ -1,0 +1,41 @@
+name: Compilar APK (arm64)
+
+on:
+  push:
+    branches: [master]
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+
+      - name: Instalar dependências
+        run: flutter pub get
+
+      - name: Analisar código
+        run: flutter analyze --no-fatal-warnings
+
+      - name: Rodar testes
+        run: flutter test
+
+      - name: Compilar APK de release (arm64)
+        run: flutter build apk --release --target-platform android-arm64
+
+      - name: Publicar artefato do APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: busbit-arm64-release
+          path: build/app/outputs/flutter-apk/app-release.apk
+          retention-days: 30
