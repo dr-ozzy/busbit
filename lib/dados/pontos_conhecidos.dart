@@ -60,6 +60,10 @@ class PontoConhecido {
     bool cobre(List<String> alvo) =>
         termos.every((t) => alvo.any((p) => p.startsWith(t)));
     if (cobre(_nome) || _apelidos.any(cobre)) pontos += 6;
+    if (_nome.length == termos.length && cobre(_nome)) pontos += 4;
+    if (_apelidos.any((a) => a.length == termos.length && emSequencia(a, termos))) {
+      pontos += 4;
+    }
     if (_nome.isNotEmpty && _nome.first.startsWith(termos.first)) pontos += 2;
     // As palavras aparecem seguidas e na mesma ordem ("antonio pedro" em
     // "Hospital Antônio Pedro", e não em "Pedra João Antônio").

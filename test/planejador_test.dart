@@ -1,4 +1,5 @@
 import 'package:busbit/dados/linha.dart';
+import 'package:busbit/dados/metro_vlt.dart';
 import 'package:busbit/dados/planejador.dart';
 import 'package:busbit/dados/repositorio_linhas.dart';
 import 'package:busbit/telas/tela_itinerario.dart';
@@ -98,5 +99,78 @@ void main() {
     expect(barca.barcaSaiDeA, isTrue);
     expect(barca.saidaBarca, isNotNull);
     expect(barca.viagemMin, 22);
+  });
+
+  test('carrega MetrôRio e VLT Carioca com estações e horários', () {
+    final mv = linhasMetroEVlt();
+    expect(mv.where((l) => l.tipo == TipoLinha.metro), hasLength(3));
+    expect(mv.where((l) => l.tipo == TipoLinha.vlt), hasLength(4));
+    expect(mv.every((l) => l.temHorarios && l.tarifa != null), isTrue);
+  });
+
+  test('planeja baldeação com ônibus + barca + metrô até a UERJ', () {
+    // Linha de Niterói de Santa Rosa até a Praça Arariboia.
+    const sr = Parada(
+      id: 'nit-sr',
+      nome: 'Santa Rosa',
+      posicao: LatLng(-22.901, -43.095),
+    );
+    const arar = Parada(
+      id: 'nit-arar',
+      nome: 'Arariboia',
+      posicao: LatLng(-22.8932, -43.1245),
+    );
+    final nit30 = Linha(
+      id: 'nit-30',
+      numero: '30',
+      nome: 'Martins Torres',
+      cidade: Cidade.niteroi,
+      tipo: TipoLinha.onibus,
+      fonte: 'teste',
+      sentidos: [
+        Sentido(
+          destino: 'Ida',
+          tracado: const [LatLng(-22.901, -43.095), LatLng(-22.8932, -43.1245)],
+          paradas: const [sr, arar],
+        ),
+      ],
+    );
+    final paradas = indexarParadas([nit30, ...linhasMetroEVlt()]);
+    final opcoes = planejarViagem(
+      origem: const LatLng(-22.9012, -43.0952), // Santa Rosa
+      destino: const LatLng(-22.911277, -43.236095), // UERJ Maracanã
+      paradas: paradas,
+      veiculosDaLinha: (_) => const [],
+      preferencias: PreferenciasViagem.instancia,
+      agora: DateTime(2026, 11, 23, 10, 0),
+    );
+    final composta = opcoes.where((o) => o.trechos.length == 3).toList();
+    expect(composta, isNotEmpty);
+    final melhor = composta.first;
+    expect(melhor.trechos[0].linha!.numero, '30');
+    expect(melhor.trechos[1].porBarca, isTrue);
+    expect(melhor.trechos[2].linha!.numero, 'M2');
+    expect(melhor.trechos[2].desembarque.nome, contains('Maracanã'));
+  });
+
+  test('planeja baldeação em terra (VLT + Metrô)', () {
+    final paradas = indexarParadas(linhasMetroEVlt());
+    final opcoes = planejarViagem(
+      origem: const LatLng(-22.9122, -43.1677), // VLT Santos Dumont
+      destino: const LatLng(-22.911277, -43.236095), // UERJ Maracanã
+      paradas: paradas,
+      veiculosDaLinha: (_) => const [],
+      preferencias: PreferenciasViagem.instancia,
+      agora: DateTime(2026, 11, 23, 10, 0),
+    );
+    expect(
+      opcoes.any(
+        (o) =>
+            o.trechos.length == 2 &&
+            o.trechos.any((t) => t.linha?.tipo == TipoLinha.vlt) &&
+            o.trechos.any((t) => t.linha?.tipo == TipoLinha.metro),
+      ),
+      isTrue,
+    );
   });
 }

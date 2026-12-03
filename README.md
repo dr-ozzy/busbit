@@ -16,6 +16,7 @@ O app cita a fonte de cada informação (tela Mais > Sobre):
 - Niterói: Gêmeo Digital e SIG da Prefeitura de Niterói (ônibus em tempo real, linhas e paradas, NitBike).
 - Rio: MOBILIDADE.RIO / SMTR (GTFS, GTFS-RT e GPS do BRT), CC BY 4.0.
 - Barcas: horários do Consórcio Barcas Rio.
+- MetrôRio (linhas 1, 2 e 4) e VLT Carioca (linhas 1, 2, 3 e 4): estações pelo OpenStreetMap e horários/tarifas dos operadores.
 - Mapa, lugares conhecidos e pontos de táxi: © colaboradores do OpenStreetMap (ODbL).
 - Endereços offline (ruas, bairros, CEPs e números de porta de Niterói e Rio): IBGE — CNEFE (Censo Demográfico 2022), em `assets/dados/enderecos.dados` (`ferramentas/gerar_enderecos_cnefe.py`).
 - Busca complementar de endereços e comércios pela internet: Nominatim e Photon (komoot), ambos com dados do OpenStreetMap.

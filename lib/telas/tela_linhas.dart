@@ -115,7 +115,12 @@ class _ItemLinha extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final tipo = linha.tipo == TipoLinha.brt ? 'BRT' : 'ônibus';
+    final tipo = switch (linha.tipo) {
+      TipoLinha.brt => 'BRT',
+      TipoLinha.metro => 'metrô',
+      TipoLinha.vlt => 'VLT',
+      TipoLinha.onibus => 'ônibus',
+    };
     return ListTile(
       leading: SeloLinha(linha: linha),
       title: Text(linha.nome, maxLines: 2, overflow: TextOverflow.ellipsis),
@@ -162,6 +167,8 @@ Color corDaLinha(Linha l) => switch (l) {
   Linha(cor: final c?) => Color(c),
   Linha(cidade: Cidade.niteroi) => const Color(0xFF00796B),
   Linha(tipo: TipoLinha.brt) => const Color(0xFF6A1B9A),
+  Linha(tipo: TipoLinha.metro) => const Color(0xFFF57C00),
+  Linha(tipo: TipoLinha.vlt) => const Color(0xFF1565C0),
   _ => const Color(0xFFC2185B),
 };
 
@@ -177,7 +184,7 @@ class _Fontes extends StatelessWidget {
     return Padding(
       padding: const EdgeInsets.all(8),
       child: Text(
-        'Fontes: $fonteNiteroi; $fonteRio',
+        'Fontes: $fonteNiteroi; $fonteRio; MetrôRio; VLT Carioca',
         style: Theme.of(context).textTheme.labelSmall,
         textAlign: TextAlign.center,
       ),

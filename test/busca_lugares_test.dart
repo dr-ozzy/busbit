@@ -68,6 +68,7 @@ void main() {
     expect(buscar('barcas niteroi').first.nome, contains('Araribóia'));
     expect(buscar('plaza shopping').first.nome, 'Plaza Shopping');
     expect(buscar('campo sao bento').first.nome, 'Campo de São Bento');
+    expect(buscar('uerj').first.nome, 'UERJ (Campus Maracanã)');
   });
 
   test('juntar resultados dos dois serviços sem repetir', () {

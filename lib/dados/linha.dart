@@ -10,7 +10,7 @@ enum Cidade {
   final String nome;
 }
 
-enum TipoLinha { onibus, brt }
+enum TipoLinha { onibus, brt, metro, vlt }
 
 enum TipoDia {
   util('Dia útil'),

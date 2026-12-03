@@ -35,8 +35,13 @@ class Chegada {
 }
 
 /// Velocidade média usada na estimativa, em metros por minuto.
-/// Ônibus urbano: 15 km/h; BRT (faixa exclusiva): 24 km/h.
-double velocidadeMedia(Linha l) => l.tipo == TipoLinha.brt ? 400 : 250;
+/// Ônibus urbano: 15 km/h; VLT: ~16 km/h; BRT: 24 km/h; Metrô: ~35 km/h.
+double velocidadeMedia(Linha l) => switch (l.tipo) {
+  TipoLinha.metro => 580,
+  TipoLinha.brt => 400,
+  TipoLinha.vlt => 270,
+  TipoLinha.onibus => 250,
+};
 
 /// Distância máxima entre o ônibus e o traçado para considerar que ele está no
 /// percurso deste sentido.

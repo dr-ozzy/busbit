@@ -6,6 +6,7 @@ import '../dados/barcas.dart';
 import '../dados/busca_enderecos.dart';
 import '../dados/enderecos_cnefe.dart';
 import '../dados/lugares.dart';
+import '../dados/metro_vlt.dart';
 import '../dados/nitbike.dart';
 import '../dados/pontos_conhecidos.dart';
 import '../dados/repositorio_linhas.dart';
@@ -173,6 +174,16 @@ class TelaSobre extends StatelessWidget {
               'Barcas: horários, preços e tempo de travessia (digitados do site '
                   'oficial; feriados seguem a grade de domingo)',
               'https://barcasrio.com.br/',
+            ),
+            fonte(
+              fonteMetro,
+              'MetrôRio: linhas 1, 2 e 4, estações, tarifas e intervalos públicos',
+              'https://www.metrorio.com.br/',
+            ),
+            fonte(
+              fonteVlt,
+              'VLT Carioca: linhas 1, 2, 3 e 4, paradas, tarifas e intervalos públicos',
+              'https://www.vltrio.com.br/',
             ),
             fonte(
               fonteEnderecosCnefe,

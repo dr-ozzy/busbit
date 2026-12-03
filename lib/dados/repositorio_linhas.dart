@@ -10,6 +10,7 @@ import 'package:path_provider/path_provider.dart';
 
 import 'geometria.dart';
 import 'linha.dart';
+import 'metro_vlt.dart';
 
 const fonteNiteroi = 'Gêmeo Digital de Niterói / SIGeo Niterói';
 const fonteRio =
@@ -39,7 +40,7 @@ class RepositorioLinhas {
 
   Future<List<Linha>> _carregar() async {
     final resultados = await Future.wait([_rio(), _niteroi()]);
-    return [...resultados[1], ...resultados[0]];
+    return [...resultados[1], ...linhasMetroEVlt(), ...resultados[0]];
   }
 
   String? avisoRio;

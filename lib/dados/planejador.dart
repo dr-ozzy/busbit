@@ -49,16 +49,12 @@ class PreferenciasViagem extends ChangeNotifier {
   }
 }
 
-/// Uma opção de trajeto: a pé até a parada, um ônibus (ou uma barca), a pé até o
-/// destino. Sem [passagem] e sem [barca], a opção é ir a pé.
-class OpcaoViagem {
-  const OpcaoViagem({
-    required this.origem,
-    required this.destino,
-    required this.caminhadaInicialMin,
+/// Um trecho motorizado ou aquaviário de uma viagem (ônibus, BRT, metrô, VLT ou
+/// barca).
+class TrechoViagem {
+  const TrechoViagem({
     this.passagem,
     this.ordemDesembarque,
-    this.caminhadaFinalMin = 0,
     this.viagemMin = 0,
     this.espera,
     this.barca,
@@ -66,71 +62,169 @@ class OpcaoViagem {
     this.saidaBarca,
   });
 
-  /// Linha de barca (quando a opção é por barca, em vez de ônibus).
-  final LinhaBarca? barca;
-  final bool barcaSaiDeA;
-
-  /// Primeira saída que dá tempo de pegar depois da caminhada; nula se não há mais
-  /// barcas hoje.
-  final SaidaBarca? saidaBarca;
-
-  final LatLng origem;
-  final LatLng destino;
   final Passagem? passagem;
   final int? ordemDesembarque;
-  final int caminhadaInicialMin;
-  final int caminhadaFinalMin;
   final int viagemMin;
-
-  /// Chegada do ônibus na parada de embarque (com o nível de confiança).
   final Chegada? espera;
+  final LinhaBarca? barca;
+  final bool barcaSaiDeA;
+  final SaidaBarca? saidaBarca;
 
-  bool get aPe => passagem == null && barca == null;
   bool get porBarca => barca != null;
   Linha? get linha => passagem?.linha;
   Sentido? get sentido => passagem?.dadosSentido;
-  Parada? get embarque =>
-      passagem == null ? null : sentido!.paradas[passagem!.ordem];
-  Parada? get desembarque =>
-      ordemDesembarque == null ? null : sentido!.paradas[ordemDesembarque!];
+
+  Parada get embarque => barca != null
+      ? Parada(
+          id: 'barca-${barca!.origem(barcaSaiDeA).id}',
+          nome: barca!.origem(barcaSaiDeA).nome,
+          posicao: barca!.origem(barcaSaiDeA).posicao,
+        )
+      : sentido!.paradas[passagem!.ordem];
+
+  Parada get desembarque => barca != null
+      ? Parada(
+          id: 'barca-${barca!.destino(barcaSaiDeA).id}',
+          nome: barca!.destino(barcaSaiDeA).nome,
+          posicao: barca!.destino(barcaSaiDeA).posicao,
+        )
+      : sentido!.paradas[ordemDesembarque!];
+
   int get pontos =>
       ordemDesembarque == null ? 0 : ordemDesembarque! - passagem!.ordem;
 
-  /// Minutos de espera usados na soma: ao vivo, o tempo até o ônibus chegar (mas
-  /// nunca menos que a caminhada até a parada); pela tabela, metade do intervalo.
-  int? get esperaMin {
+  Tarifa? get tarifa => barca?.tarifa ?? linha?.tarifa;
+
+  int? esperaEm(DateTime agora, int chegadaNaParadaMin) {
     if (barca != null) {
       final s = saidaBarca;
       if (s == null) return null;
-      return math.max(0, minutosAte(s, DateTime.now()) - caminhadaInicialMin);
+      return math.max(0, minutosAte(s, agora) - chegadaNaParadaMin);
     }
     final e = espera;
-    if (e == null) return aPe ? 0 : null;
+    if (e == null) return null;
     return switch (e.confianca) {
-      Confianca.aoVivo => math.max(0, e.minutos.first - caminhadaInicialMin),
+      Confianca.aoVivo => math.max(0, e.minutos.first - chegadaNaParadaMin),
       Confianca.tabela => (e.intervalo! / 2).ceil(),
       Confianca.semHorario => null,
     };
   }
 
-  /// Tempo total estimado. Sem informação de espera, soma só caminhada e viagem.
-  int get totalMin =>
-      caminhadaInicialMin + (esperaMin ?? 0) + viagemMin + caminhadaFinalMin;
-
-  /// Trecho do traçado entre o embarque e o desembarque, para desenhar no mapa.
-  List<LatLng> trechoOnibus() {
+  List<LatLng> pontosTrajeto() {
+    if (barca != null) {
+      return [
+        barca!.origem(barcaSaiDeA).posicao,
+        barca!.destino(barcaSaiDeA).posicao,
+      ];
+    }
     final s = sentido;
     if (s == null) return const [];
     final ini = s.posicaoParadas[passagem!.ordem];
     final fim = s.posicaoParadas[ordemDesembarque!];
-    final pontos = <LatLng>[embarque!.posicao];
+    final pts = <LatLng>[embarque.posicao];
     for (final p in s.tracado) {
       final pos = s.medidor.projetar(p).posicao;
-      if (pos > ini && pos < fim) pontos.add(p);
+      if (pos > ini && pos < fim) pts.add(p);
     }
-    pontos.add(desembarque!.posicao);
-    return pontos;
+    pts.add(desembarque.posicao);
+    return pts;
   }
+}
+
+/// Uma opção de trajeto: a pé, viagem direta ou viagem com baldeações.
+class OpcaoViagem {
+  OpcaoViagem({
+    required this.origem,
+    required this.destino,
+    required this.caminhadaInicialMin,
+    Passagem? passagem,
+    int? ordemDesembarque,
+    this.caminhadaFinalMin = 0,
+    int viagemMin = 0,
+    Chegada? espera,
+    LinhaBarca? barca,
+    bool barcaSaiDeA = true,
+    SaidaBarca? saidaBarca,
+    List<TrechoViagem>? trechos,
+    this.caminhadasEntreMin = const [],
+    DateTime? referenciaAgora,
+  }) : trechos =
+           trechos ??
+           [
+             if (passagem != null || barca != null)
+               TrechoViagem(
+                 passagem: passagem,
+                 ordemDesembarque: ordemDesembarque,
+                 viagemMin: viagemMin,
+                 espera: espera,
+                 barca: barca,
+                 barcaSaiDeA: barcaSaiDeA,
+                 saidaBarca: saidaBarca,
+               ),
+           ],
+       _agora = referenciaAgora;
+
+  final LatLng origem;
+  final LatLng destino;
+  final int caminhadaInicialMin;
+  final int caminhadaFinalMin;
+  final List<TrechoViagem> trechos;
+
+  /// Caminhada (em minutos) entre o trecho `i` e o trecho `i + 1`.
+  final List<int> caminhadasEntreMin;
+  final DateTime? _agora;
+
+  bool get aPe => trechos.isEmpty;
+  bool get temTroca => trechos.length > 1;
+  bool get porBarca => trechos.length == 1 && trechos.first.porBarca;
+
+  TrechoViagem? get _primeiro => trechos.isEmpty ? null : trechos.first;
+  Passagem? get passagem => _primeiro?.passagem;
+  int? get ordemDesembarque => _primeiro?.ordemDesembarque;
+  Linha? get linha => _primeiro?.linha;
+  Sentido? get sentido => _primeiro?.sentido;
+  Chegada? get espera => _primeiro?.espera;
+  LinhaBarca? get barca => _primeiro?.barca;
+  bool get barcaSaiDeA => _primeiro?.barcaSaiDeA ?? true;
+  SaidaBarca? get saidaBarca => _primeiro?.saidaBarca;
+
+  Parada? get embarque => _primeiro?.embarque;
+  Parada? get desembarque => trechos.isEmpty ? null : trechos.last.desembarque;
+  int get pontos => trechos.fold(0, (s, t) => s + t.pontos);
+  int get viagemMin => trechos.fold(0, (s, t) => s + t.viagemMin);
+  int get caminhadaEntreTotalMin =>
+      caminhadasEntreMin.fold(0, (s, m) => s + m);
+
+  int? get esperaMin {
+    if (aPe) return 0;
+    final agora = _agora ?? DateTime.now();
+    var tempo = caminhadaInicialMin;
+    var somaEspera = 0;
+    var algumaConhecida = false;
+    for (var i = 0; i < trechos.length; i++) {
+      final e = trechos[i].esperaEm(agora, tempo);
+      if (e != null) {
+        algumaConhecida = true;
+        somaEspera += e;
+        tempo += e;
+      }
+      tempo += trechos[i].viagemMin;
+      if (i < caminhadasEntreMin.length) tempo += caminhadasEntreMin[i];
+    }
+    return algumaConhecida ? somaEspera : null;
+  }
+
+  /// Tempo total estimado. Sem informação de espera, soma caminhadas e viagem.
+  int get totalMin =>
+      caminhadaInicialMin +
+      (esperaMin ?? 0) +
+      viagemMin +
+      caminhadaEntreTotalMin +
+      caminhadaFinalMin;
+
+  /// Trecho do primeiro ônibus/metrô/VLT, para manter compatibilidade com os testes.
+  List<LatLng> trechoOnibus() =>
+      trechos.isEmpty ? const [] : trechos.first.pontosTrajeto();
 }
 
 const _distancia = Distance();
@@ -142,15 +236,44 @@ int minutosAPe(LatLng a, LatLng b, double metrosPorMinuto) =>
     (_distancia.as(LengthUnit.Meter, a, b) * fatorRuas / metrosPorMinuto)
         .ceil();
 
-/// Calcula opções de trajeto com no máximo um ônibus.
-///
-/// 1. Paradas perto da origem e do destino: as que ficam dentro do tempo máximo de
-///    caminhada.
-/// 2. Para cada linha que passa numa parada perto da origem, procura, mais adiante no
-///    mesmo sentido, uma parada perto do destino.
-/// 3. Soma: caminhada até a parada + espera (ao vivo ou pela tabela) + viagem
-///    (distância no traçado ÷ velocidade média) + caminhada até o destino.
-/// 4. Fica a melhor combinação de paradas para cada linha e sentido; ordena pelo total.
+int _tempoTrecho(Passagem p, int ordemDesembarque) {
+  final metros =
+      p.dadosSentido.posicaoParadas[ordemDesembarque] -
+      p.dadosSentido.posicaoParadas[p.ordem];
+  return (metros / velocidadeMedia(p.linha)).ceil();
+}
+
+TrechoViagem _criarTrecho(
+  Passagem passagem,
+  int ordemDesembarque,
+  List<Veiculo> Function(Linha) veiculosDaLinha,
+  DateTime quando, {
+  required bool usarAoVivo,
+}) {
+  final viagem = _tempoTrecho(passagem, ordemDesembarque);
+  Chegada espera;
+  if (usarAoVivo) {
+    espera = calcularChegadas([passagem], veiculosDaLinha, quando).first;
+  } else {
+    final j = passagem.dadosSentido.janelaAgora(quando);
+    espera = j != null
+        ? Chegada(
+            passagem: passagem,
+            confianca: Confianca.tabela,
+            intervalo: j.intervalo,
+          )
+        : Chegada(passagem: passagem, confianca: Confianca.semHorario);
+  }
+  return TrechoViagem(
+    passagem: passagem,
+    ordemDesembarque: ordemDesembarque,
+    viagemMin: viagem,
+    espera: espera,
+  );
+}
+
+/// Calcula opções de trajeto: a pé, direto (ônibus, BRT, metrô, VLT ou barca),
+/// com 1 baldeação (entre linhas) e travessias combinando ônibus/metrô/VLT + barca.
 List<OpcaoViagem> planejarViagem({
   required LatLng origem,
   required LatLng destino,
@@ -158,23 +281,24 @@ List<OpcaoViagem> planejarViagem({
   required List<Veiculo> Function(Linha) veiculosDaLinha,
   required PreferenciasViagem preferencias,
   DateTime? agora,
-  int maxOpcoes = 8,
+  int maxOpcoes = 10,
 }) {
   final quando = agora ?? DateTime.now();
   final vel = preferencias.velocidadeCaminhada;
   final maxMin = preferencias.maxCaminhadaMin;
 
-  final perto = <(IndiceParada, int)>[];
+  final pertoOrigem = <(IndiceParada, int)>[];
   final pertoDestino = <String, int>{};
   for (final p in paradas.values) {
     final aOrigem = minutosAPe(origem, p.parada.posicao, vel);
-    if (aOrigem <= maxMin) perto.add((p, aOrigem));
+    if (aOrigem <= maxMin) pertoOrigem.add((p, aOrigem));
     final aDestino = minutosAPe(p.parada.posicao, destino, vel);
     if (aDestino <= maxMin) pertoDestino[p.parada.id] = aDestino;
   }
 
-  final melhores = <String, OpcaoViagem>{};
-  for (final (indice, caminhada1) in perto) {
+  // 1. Diretas (1 linha).
+  final diretas = <String, OpcaoViagem>{};
+  for (final (indice, caminhada1) in pertoOrigem) {
     for (final passagem in indice.passagens) {
       final s = passagem.dadosSentido;
       for (var j = passagem.ordem + 1; j < s.paradas.length; j++) {
@@ -182,77 +306,471 @@ List<OpcaoViagem> planejarViagem({
         if (caminhada2 == null) continue;
         final metros = s.posicaoParadas[j] - s.posicaoParadas[passagem.ordem];
         if (metros <= 0) continue;
+        final viagem = (metros / velocidadeMedia(passagem.linha)).ceil();
         final opcao = OpcaoViagem(
           origem: origem,
           destino: destino,
-          passagem: passagem,
-          ordemDesembarque: j,
           caminhadaInicialMin: caminhada1,
           caminhadaFinalMin: caminhada2,
-          viagemMin: (metros / velocidadeMedia(passagem.linha)).ceil(),
+          viagemMin: viagem,
+          passagem: passagem,
+          ordemDesembarque: j,
+          referenciaAgora: quando,
         );
         final chave = '${passagem.linha.id}|${passagem.sentido}';
-        final atual = melhores[chave];
+        final atual = diretas[chave];
         if (atual == null || opcao.totalMin < atual.totalMin) {
-          melhores[chave] = opcao;
+          diretas[chave] = opcao;
         }
       }
     }
   }
 
-  // A espera é calculada só para as melhores combinações (é a parte mais cara).
-  final comEspera = [
-    for (final o in melhores.values)
+  final candidatos = <OpcaoViagem>[
+    for (final o in diretas.values)
       OpcaoViagem(
         origem: o.origem,
         destino: o.destino,
-        passagem: o.passagem,
-        ordemDesembarque: o.ordemDesembarque,
         caminhadaInicialMin: o.caminhadaInicialMin,
         caminhadaFinalMin: o.caminhadaFinalMin,
-        viagemMin: o.viagemMin,
-        espera: calcularChegadas([o.passagem!], veiculosDaLinha, quando).first,
+        trechos: [
+          _criarTrecho(
+            o.passagem!,
+            o.ordemDesembarque!,
+            veiculosDaLinha,
+            quando,
+            usarAoVivo: true,
+          ),
+        ],
+        referenciaAgora: quando,
       ),
   ];
 
-  // Barcas: a pé até uma estação, barca, a pé até o destino.
-  for (final l in linhasBarca) {
-    for (final deA in const [true, false]) {
-      final ida = minutosAPe(origem, l.origem(deA).posicao, vel);
-      final volta = minutosAPe(l.destino(deA).posicao, destino, vel);
-      if (ida > maxMin || volta > maxMin) continue;
-      final saida = l
-          .proximas(deA, quando, quantas: 20)
-          .where((s) => minutosAte(s, quando) >= ida)
-          .firstOrNull;
-      comEspera.add(
-        OpcaoViagem(
-          origem: origem,
-          destino: destino,
-          caminhadaInicialMin: ida,
-          caminhadaFinalMin: volta,
-          viagemMin: l.travessiaMin,
-          barca: l,
-          barcaSaiDeA: deA,
-          saidaBarca: saida,
-        ),
-      );
-    }
-  }
+  // 2. Barcas diretas e combinadas (até 3 trechos: ex. ônibus + barca + metrô/ônibus).
+  _adicionarOpcoesBarca(
+    candidatos: candidatos,
+    origem: origem,
+    destino: destino,
+    pertoOrigem: pertoOrigem,
+    pertoDestino: pertoDestino,
+    paradas: paradas,
+    veiculosDaLinha: veiculosDaLinha,
+    quando: quando,
+    vel: vel,
+    maxMin: maxMin,
+  );
 
+  // 3. Baldeações em terra (2 trechos: ônibus/metrô/VLT + ônibus/metrô/VLT).
+  _adicionarBaldeacoesDuplas(
+    candidatos: candidatos,
+    origem: origem,
+    destino: destino,
+    pertoOrigem: pertoOrigem,
+    pertoDestino: pertoDestino,
+    paradas: paradas,
+    veiculosDaLinha: veiculosDaLinha,
+    quando: quando,
+    vel: vel,
+    maxMin: maxMin,
+  );
+
+  // 4. A pé (quando razoável).
   final aPe = minutosAPe(origem, destino, vel);
   if (aPe <= maxMin * 2) {
-    comEspera.add(
-      OpcaoViagem(origem: origem, destino: destino, caminhadaInicialMin: aPe),
+    candidatos.add(
+      OpcaoViagem(
+        origem: origem,
+        destino: destino,
+        caminhadaInicialMin: aPe,
+        referenciaAgora: quando,
+      ),
     );
   }
 
-  // Linhas sem nenhuma informação de horário vão para o fim da lista.
-  comEspera.sort((a, b) {
-    final semInfoA = a.esperaMin == null ? 1 : 0;
-    final semInfoB = b.esperaMin == null ? 1 : 0;
-    if (semInfoA != semInfoB) return semInfoA - semInfoB;
-    return a.totalMin.compareTo(b.totalMin);
-  });
-  return comEspera.take(maxOpcoes).toList();
+  // Linhas diretas têm leve prioridade sobre baldeações de mesmo tempo;
+  // opções sem horário vão para o fim.
+  int chaveOrdem(OpcaoViagem o) {
+    final base = o.totalMin + (o.trechos.length - 1) * 4;
+    if (!o.aPe && o.esperaMin == null) return 100000 + base;
+    return base;
+  }
+
+  candidatos.sort((a, b) => chaveOrdem(a).compareTo(chaveOrdem(b)));
+
+  // Evita repetir combinações idênticas de linhas.
+  final vistos = <String>{};
+  final saida = <OpcaoViagem>[];
+  for (final o in candidatos) {
+    final assinatura = o.aPe
+        ? 'ape'
+        : o.trechos
+              .map(
+                (t) => t.porBarca
+                    ? 'b:${t.barca!.id}:${t.barcaSaiDeA}'
+                    : 'l:${t.linha!.id}:${t.passagem!.sentido}',
+              )
+              .join('->');
+    if (!vistos.add(assinatura)) continue;
+    saida.add(o);
+    if (saida.length >= maxOpcoes) break;
+  }
+  return saida;
+}
+
+void _adicionarOpcoesBarca({
+  required List<OpcaoViagem> candidatos,
+  required LatLng origem,
+  required LatLng destino,
+  required List<(IndiceParada, int)> pertoOrigem,
+  required Map<String, int> pertoDestino,
+  required Map<String, IndiceParada> paradas,
+  required List<Veiculo> Function(Linha) veiculosDaLinha,
+  required DateTime quando,
+  required double vel,
+  required int maxMin,
+}) {
+  // Índice espacial rápido só para estações de barca (distâncias até ~1 km).
+  final paradasLista = paradas.values.toList();
+
+  for (final l in linhasBarca) {
+    for (final deA in const [true, false]) {
+      final estA = l.origem(deA);
+      final estB = l.destino(deA);
+      final idaAPe = minutosAPe(origem, estA.posicao, vel);
+      final voltaAPe = minutosAPe(estB.posicao, destino, vel);
+
+      // Caminhos até estA: a pé ou top 3 linhas saindo de pertoOrigem.
+      final preOpcoes =
+          <({TrechoViagem? trecho, int walkIni, int walkEstA, int tempoEstA})>[
+            if (idaAPe <= maxMin)
+              (trecho: null, walkIni: idaAPe, walkEstA: 0, tempoEstA: idaAPe),
+          ];
+
+      if (idaAPe > maxMin) {
+        final pertoEstA = <String, int>{};
+        for (final p in paradasLista) {
+          final w = minutosAPe(p.parada.posicao, estA.posicao, vel);
+          if (w <= maxMin) pertoEstA[p.parada.id] = w;
+        }
+        final melhoresPre =
+            <
+              String,
+              ({TrechoViagem trecho, int walkIni, int walkEstA, int tempoEstA})
+            >{};
+        for (final (indice, wIni) in pertoOrigem) {
+          for (final pass in indice.passagens) {
+            final s = pass.dadosSentido;
+            for (var j = pass.ordem + 1; j < s.paradas.length; j++) {
+              final wEstA = pertoEstA[s.paradas[j].id];
+              if (wEstA == null) continue;
+              final metros =
+                  s.posicaoParadas[j] - s.posicaoParadas[pass.ordem];
+              if (metros <= 0) continue;
+              final t = _criarTrecho(
+                pass,
+                j,
+                veiculosDaLinha,
+                quando,
+                usarAoVivo: true,
+              );
+              final esp = t.esperaEm(quando, wIni) ?? 12;
+              final totalA = wIni + esp + t.viagemMin + wEstA;
+              final k = '${pass.linha.id}|${pass.sentido}';
+              final cur = melhoresPre[k];
+              if (cur == null || totalA < cur.tempoEstA) {
+                melhoresPre[k] = (
+                  trecho: t,
+                  walkIni: wIni,
+                  walkEstA: wEstA,
+                  tempoEstA: totalA,
+                );
+              }
+            }
+          }
+        }
+        final listaPre = melhoresPre.values.toList()
+          ..sort((a, b) => a.tempoEstA.compareTo(b.tempoEstA));
+        for (final p in listaPre.take(3)) {
+          preOpcoes.add((
+            trecho: p.trecho,
+            walkIni: p.walkIni,
+            walkEstA: p.walkEstA,
+            tempoEstA: p.tempoEstA,
+          ));
+        }
+      }
+
+      if (preOpcoes.isEmpty) continue;
+
+      // Caminhos saindo de estB até destino: a pé ou top 5 linhas (priorizando metrô/VLT/ônibus).
+      final postOpcoes =
+          <({TrechoViagem? trecho, int walkEstB, int walkFim, int custoTempo})>[
+            if (voltaAPe <= maxMin)
+              (
+                trecho: null,
+                walkEstB: 0,
+                walkFim: voltaAPe,
+                custoTempo: voltaAPe,
+              ),
+          ];
+
+      if (voltaAPe > maxMin) {
+        final melhoresPost =
+            <
+              String,
+              ({
+                Passagem pass,
+                int ordemDes,
+                int walkEstB,
+                int walkFim,
+                int custoTempo,
+              })
+            >{};
+        for (final p in paradasLista) {
+          final wEstB = minutosAPe(estB.posicao, p.parada.posicao, vel);
+          if (wEstB > maxMin) continue;
+          for (final pass in p.passagens) {
+            final s = pass.dadosSentido;
+            for (var j = pass.ordem + 1; j < s.paradas.length; j++) {
+              final wFim = pertoDestino[s.paradas[j].id];
+              if (wFim == null) continue;
+              final metros =
+                  s.posicaoParadas[j] - s.posicaoParadas[pass.ordem];
+              if (metros <= 0) continue;
+              final viagem = (metros / velocidadeMedia(pass.linha)).ceil();
+              final jTab = s.janelaAgora(quando);
+              final esp = jTab != null ? (jTab.intervalo / 2).ceil() : 12;
+              final custo = wEstB + esp + viagem + wFim;
+              final k = '${pass.linha.id}|${pass.sentido}';
+              final cur = melhoresPost[k];
+              if (cur == null || custo < cur.custoTempo) {
+                melhoresPost[k] = (
+                  pass: pass,
+                  ordemDes: j,
+                  walkEstB: wEstB,
+                  walkFim: wFim,
+                  custoTempo: custo,
+                );
+              }
+            }
+          }
+        }
+        final listaPost = melhoresPost.values.toList()
+          ..sort((a, b) => a.custoTempo.compareTo(b.custoTempo));
+        for (final p in listaPost.take(5)) {
+          final t = _criarTrecho(
+            p.pass,
+            p.ordemDes,
+            veiculosDaLinha,
+            quando,
+            usarAoVivo: false,
+          );
+          postOpcoes.add((
+            trecho: t,
+            walkEstB: p.walkEstB,
+            walkFim: p.walkFim,
+            custoTempo: p.custoTempo,
+          ));
+        }
+      }
+
+      if (postOpcoes.isEmpty) continue;
+
+      for (final pre in preOpcoes) {
+        final saida = l
+            .proximas(deA, quando, quantas: 30)
+            .where((s) => minutosAte(s, quando) >= pre.tempoEstA)
+            .firstOrNull;
+        if (pre.trecho != null && saida == null) continue;
+        final trechoBarca = TrechoViagem(
+          barca: l,
+          barcaSaiDeA: deA,
+          saidaBarca: saida,
+          viagemMin: l.travessiaMin,
+        );
+        for (final post in postOpcoes) {
+          final trechos = <TrechoViagem>[
+            ?pre.trecho,
+            trechoBarca,
+            ?post.trecho,
+          ];
+          final entre = <int>[
+            if (pre.trecho != null) pre.walkEstA,
+            if (post.trecho != null) post.walkEstB,
+          ];
+          final wIni = pre.walkIni;
+          final wFim = post.trecho == null ? voltaAPe : post.walkFim;
+          candidatos.add(
+            OpcaoViagem(
+              origem: origem,
+              destino: destino,
+              caminhadaInicialMin: wIni,
+              caminhadaFinalMin: wFim,
+              trechos: trechos,
+              caminhadasEntreMin: entre,
+              referenciaAgora: quando,
+            ),
+          );
+        }
+      }
+    }
+  }
+}
+
+typedef _PernaChegada = ({
+  Passagem pass,
+  int ordemDes,
+  int walkIni,
+  int tempoAteAqui,
+});
+typedef _PernaSaida = ({
+  Passagem pass,
+  int ordemDes,
+  int walkFim,
+  int tempoAteFim,
+});
+
+void _adicionarBaldeacoesDuplas({
+  required List<OpcaoViagem> candidatos,
+  required LatLng origem,
+  required LatLng destino,
+  required List<(IndiceParada, int)> pertoOrigem,
+  required Map<String, int> pertoDestino,
+  required Map<String, IndiceParada> paradas,
+  required List<Veiculo> Function(Linha) veiculosDaLinha,
+  required DateTime quando,
+  required double vel,
+  required int maxMin,
+}) {
+  if (pertoOrigem.isEmpty || pertoDestino.isEmpty) return;
+
+  const escala = 300.0;
+  const maxTrocaMetros = 400.0;
+  int celula(int gx, int gy) => (gx & 0xFFFF) | ((gy & 0xFFFF) << 16);
+
+  // 1. Pernas alcançáveis a partir da origem.
+  final melhoresOrigem = <String, (Passagem, int)>{};
+  for (final (indice, wIni) in pertoOrigem) {
+    for (final p in indice.passagens) {
+      final k = '${p.linha.id}|${p.sentido}';
+      final cur = melhoresOrigem[k];
+      if (cur == null || p.ordem < cur.$1.ordem) {
+        melhoresOrigem[k] = (p, wIni);
+      }
+    }
+  }
+
+  final saidasDeOrigem = <_PernaChegada>[];
+  for (final (pass, wIni) in melhoresOrigem.values) {
+    final s = pass.dadosSentido;
+    final jTab = s.janelaAgora(quando);
+    final esp = jTab != null ? (jTab.intervalo / 2).ceil() : 10;
+    for (var j = pass.ordem + 1; j < s.paradas.length; j++) {
+      final tMin = _tempoTrecho(pass, j);
+      saidasDeOrigem.add((
+        pass: pass,
+        ordemDes: j,
+        walkIni: wIni,
+        tempoAteAqui: wIni + esp + tMin,
+      ));
+    }
+  }
+
+  // 2. Pernas que chegam perto do destino (indexadas em grade espacial).
+  final melhoresDestino = <String, (Passagem, int)>{};
+  for (final entry in pertoDestino.entries) {
+    final indice = paradas[entry.key];
+    if (indice == null) continue;
+    for (final p in indice.passagens) {
+      final k = '${p.linha.id}|${p.sentido}';
+      final cur = melhoresDestino[k];
+      if (cur == null || p.ordem > cur.$1.ordem) {
+        melhoresDestino[k] = (p, entry.value);
+      }
+    }
+  }
+
+  final gradeDestino = <int, List<_PernaSaida>>{};
+  for (final (passFim, wFim) in melhoresDestino.values) {
+    final s = passFim.dadosSentido;
+    final jTab = s.janelaAgora(quando);
+    final esp = jTab != null ? (jTab.intervalo / 2).ceil() : 10;
+    for (var i = 0; i < passFim.ordem; i++) {
+      final pEmbarque = Passagem(passFim.linha, passFim.sentido, i);
+      final tMin = _tempoTrecho(pEmbarque, passFim.ordem);
+      final pos = s.paradas[i].posicao;
+      final c = celula((pos.latitude * escala).floor(), (pos.longitude * escala).floor());
+      gradeDestino.putIfAbsent(c, () => []).add((
+        pass: pEmbarque,
+        ordemDes: passFim.ordem,
+        walkFim: wFim,
+        tempoAteFim: esp + tMin + wFim,
+      ));
+    }
+  }
+
+  // 3. Conecta pontos de troca próximos (<= 400 m) mantendo a melhor por par de linhas.
+  final melhoresPares =
+      <String, ({_PernaChegada a, _PernaSaida b, int walkEntre, int estimativa})>{};
+  for (final a in saidasDeOrigem) {
+    final posA = a.pass.dadosSentido.paradas[a.ordemDes].posicao;
+    final gx = (posA.latitude * escala).floor();
+    final gy = (posA.longitude * escala).floor();
+    for (var dx = -1; dx <= 1; dx++) {
+      for (var dy = -1; dy <= 1; dy++) {
+        final listaB = gradeDestino[celula(gx + dx, gy + dy)];
+        if (listaB == null) continue;
+        for (final b in listaB) {
+          if (a.pass.linha.id == b.pass.linha.id) continue;
+          final posB = b.pass.dadosSentido.paradas[b.pass.ordem].posicao;
+          final distM = _distancia.as(LengthUnit.Meter, posA, posB);
+          if (distM > maxTrocaMetros) continue;
+          final walkEntre = distM < 25 ? 0 : minutosAPe(posA, posB, vel);
+          if (walkEntre > maxMin) continue;
+          final total = a.tempoAteAqui + walkEntre + b.tempoAteFim;
+          final chave =
+              '${a.pass.linha.id}|${a.pass.sentido}->${b.pass.linha.id}|${b.pass.sentido}';
+          final cur = melhoresPares[chave];
+          if (cur == null || total < cur.estimativa) {
+            melhoresPares[chave] = (
+              a: a,
+              b: b,
+              walkEntre: walkEntre,
+              estimativa: total,
+            );
+          }
+        }
+      }
+    }
+  }
+
+  final top = melhoresPares.values.toList()
+    ..sort((x, y) => x.estimativa.compareTo(y.estimativa));
+  for (final par in top.take(10)) {
+    final t1 = _criarTrecho(
+      par.a.pass,
+      par.a.ordemDes,
+      veiculosDaLinha,
+      quando,
+      usarAoVivo: true,
+    );
+    final t2 = _criarTrecho(
+      par.b.pass,
+      par.b.ordemDes,
+      veiculosDaLinha,
+      quando,
+      usarAoVivo: false,
+    );
+    candidatos.add(
+      OpcaoViagem(
+        origem: origem,
+        destino: destino,
+        caminhadaInicialMin: par.a.walkIni,
+        caminhadaFinalMin: par.b.walkFim,
+        trechos: [t1, t2],
+        caminhadasEntreMin: [par.walkEntre],
+        referenciaAgora: quando,
+      ),
+    );
+  }
 }

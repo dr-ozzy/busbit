@@ -5,10 +5,12 @@ import 'package:flutter_map/flutter_map.dart';
 import 'package:latlong2/latlong.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../dados/barcas.dart';
 import '../dados/linha.dart';
 import '../dados/localizacao.dart';
 import '../dados/planejador.dart';
 import 'componentes_mapa.dart';
+import 'tela_barcas.dart';
 import 'tela_linhas.dart';
 import 'tela_viagem.dart';
 
@@ -25,51 +27,61 @@ class SituacaoViagem {
 }
 
 /// Compara a posição da pessoa com o trajeto e diz quantos pontos faltam.
-/// Considera que a pessoa está no ônibus quando ela está a até 80 m do traçado,
+/// Considera que a pessoa está no veículo quando ela está a até 80 m do traçado,
 /// depois da parada de embarque.
 SituacaoViagem situacaoNaViagem(OpcaoViagem o, LatLng posicao) {
-  final s = o.sentido!;
-  final ini = s.posicaoParadas[o.passagem!.ordem];
-  final fim = s.posicaoParadas[o.ordemDesembarque!];
-  final proj = s.medidor.projetar(posicao);
-  final noTrajeto =
-      proj.distancia <= 80 &&
-      proj.posicao > ini + 30 &&
-      proj.posicao < fim + 60;
-  if (!noTrajeto) {
-    final ateEmbarque = const Distance().as(
-      LengthUnit.Meter,
-      posicao,
-      o.embarque!.posicao,
-    );
-    if (ateEmbarque > 60 && proj.posicao <= ini + 30) {
+  for (final t in o.trechos) {
+    if (t.porBarca) continue;
+    final s = t.sentido!;
+    final ini = s.posicaoParadas[t.passagem!.ordem];
+    final fim = s.posicaoParadas[t.ordemDesembarque!];
+    final proj = s.medidor.projetar(posicao);
+    final noTrajeto =
+        proj.distancia <= 80 &&
+        proj.posicao > ini + 30 &&
+        proj.posicao < fim + 60;
+    if (!noTrajeto) continue;
+    var restantes = 0;
+    for (var k = t.passagem!.ordem + 1; k <= t.ordemDesembarque!; k++) {
+      if (s.posicaoParadas[k] > proj.posicao + 20) restantes++;
+    }
+    if (restantes <= 1) {
       return SituacaoViagem(
-        'Vá até a parada ${o.embarque!.nome} (${ateEmbarque.round()} m).',
-      );
-    }
-    if (proj.posicao >= fim) {
-      return const SituacaoViagem(
-        'Você passou da parada de descida ou já desceu.',
+        'Desça no próximo ponto: ${t.desembarque.nome}.',
+        pontosRestantes: restantes,
+        descerAgora: true,
       );
     }
     return SituacaoViagem(
-      'Aguarde a linha ${o.linha!.numero} na parada ${o.embarque!.nome}.',
+      'Faltam $restantes pontos até ${t.desembarque.nome}.',
+      pontosRestantes: restantes,
     );
   }
-  var restantes = 0;
-  for (var k = o.passagem!.ordem + 1; k <= o.ordemDesembarque!; k++) {
-    if (s.posicaoParadas[k] > proj.posicao + 20) restantes++;
+  final primeiro = o.trechos.first;
+  if (primeiro.porBarca) {
+    return SituacaoViagem('Vá até a estação ${primeiro.embarque.nome}.');
   }
-  if (restantes <= 1) {
+  final s = primeiro.sentido!;
+  final ini = s.posicaoParadas[primeiro.passagem!.ordem];
+  final fim = s.posicaoParadas[primeiro.ordemDesembarque!];
+  final proj = s.medidor.projetar(posicao);
+  final ateEmbarque = const Distance().as(
+    LengthUnit.Meter,
+    posicao,
+    primeiro.embarque.posicao,
+  );
+  if (ateEmbarque > 60 && proj.posicao <= ini + 30) {
     return SituacaoViagem(
-      'Desça no próximo ponto: ${o.desembarque!.nome}.',
-      pontosRestantes: restantes,
-      descerAgora: true,
+      'Vá até a parada ${primeiro.embarque.nome} (${ateEmbarque.round()} m).',
+    );
+  }
+  if (!o.temTroca && proj.posicao >= fim) {
+    return const SituacaoViagem(
+      'Você passou da parada de descida ou já desceu.',
     );
   }
   return SituacaoViagem(
-    'Faltam $restantes pontos até ${o.desembarque!.nome}.',
-    pontosRestantes: restantes,
+    'Aguarde a linha ${primeiro.linha!.numero} na parada ${primeiro.embarque.nome}.',
   );
 }
 
@@ -138,18 +150,36 @@ class _TelaItinerarioState extends State<TelaItinerario> {
   @override
   Widget build(BuildContext context) {
     final tema = Theme.of(context);
-    final cor = _o.aPe ? tema.colorScheme.primary : corDaLinha(_o.linha!);
-    final trecho = _o.trechoOnibus();
-    final pontosMapa = [_o.origem, _o.destino, ...trecho];
-    final caminhada = [
-      if (_o.aPe) [_o.origem, _o.destino],
-      if (!_o.aPe) [_o.origem, _o.embarque!.posicao],
-      if (!_o.aPe) [_o.desembarque!.posicao, _o.destino],
+    Color corTrecho(TrechoViagem t) =>
+        t.porBarca ? const Color(0xFF0277BD) : corDaLinha(t.linha!);
+
+    final trechosMapa = [
+      for (final t in _o.trechos) (cor: corTrecho(t), pontos: t.pontosTrajeto()),
     ];
+    final pontosMapa = [
+      _o.origem,
+      _o.destino,
+      for (final tr in trechosMapa) ...tr.pontos,
+    ];
+    final caminhada = <List<LatLng>>[
+      if (_o.aPe) [_o.origem, _o.destino],
+      if (!_o.aPe) [_o.origem, _o.trechos.first.embarque.posicao],
+      for (var i = 0; i + 1 < _o.trechos.length; i++)
+        [_o.trechos[i].desembarque.posicao, _o.trechos[i + 1].embarque.posicao],
+      if (!_o.aPe) [_o.trechos.last.desembarque.posicao, _o.destino],
+    ];
+    final tituloAppBar = _o.aPe
+        ? 'A pé'
+        : _o.temTroca
+        ? 'Trajeto (${_o.trechos.length} trechos)'
+        : 'Linha ${_o.linha!.numero}';
+    final fontes = <String>{
+      for (final t in _o.trechos)
+        t.porBarca ? fonteBarcas : t.linha!.fonte,
+    };
+
     return Scaffold(
-      appBar: AppBar(
-        title: Text(_o.aPe ? 'A pé' : 'Linha ${_o.linha!.numero}'),
-      ),
+      appBar: AppBar(title: Text(tituloAppBar)),
       body: SafeArea(
         top: false,
         child: Column(
@@ -176,29 +206,31 @@ class _TelaItinerarioState extends State<TelaItinerario> {
                               strokeWidth: 4,
                               pattern: StrokePattern.dotted(),
                             ),
-                          if (trecho.length > 1)
-                            Polyline(
-                              points: trecho,
-                              color: cor,
-                              strokeWidth: 6,
-                            ),
+                          for (final tr in trechosMapa)
+                            if (tr.pontos.length > 1)
+                              Polyline(
+                                points: tr.pontos,
+                                color: tr.cor,
+                                strokeWidth: 6,
+                              ),
                         ],
                       ),
                       CircleLayer(
                         circles: [
-                          if (!_o.aPe)
-                            for (
-                              var k = _o.passagem!.ordem;
-                              k <= _o.ordemDesembarque!;
-                              k++
-                            )
-                              CircleMarker(
-                                point: _o.sentido!.paradas[k].posicao,
-                                radius: 5,
-                                color: Colors.white,
-                                borderColor: cor,
-                                borderStrokeWidth: 2,
-                              ),
+                          for (final t in _o.trechos)
+                            if (!t.porBarca)
+                              for (
+                                var k = t.passagem!.ordem;
+                                k <= t.ordemDesembarque!;
+                                k++
+                              )
+                                CircleMarker(
+                                  point: t.sentido!.paradas[k].posicao,
+                                  radius: 5,
+                                  color: Colors.white,
+                                  borderColor: corTrecho(t),
+                                  borderStrokeWidth: 2,
+                                ),
                           CircleMarker(
                             point: _o.origem,
                             radius: 8,
@@ -239,8 +271,8 @@ class _TelaItinerarioState extends State<TelaItinerario> {
                     bottom: 0,
                     child: CreditosMapa(
                       dados: _o.aPe
-                          ? 'Endereços: Nominatim'
-                          : 'Linha: ${_o.linha!.fonte}',
+                          ? 'Endereços: IBGE CNEFE / OSM'
+                          : fontes.join(' · '),
                     ),
                   ),
                 ],
@@ -288,20 +320,58 @@ class _TelaItinerarioState extends State<TelaItinerario> {
                     detalhe: _o.aPe ? null : _o.embarque!.nome,
                   ),
                   if (!_o.aPe) ...[
-                    _Passo(
-                      icone: Icons.schedule,
-                      titulo: textoEspera(_o.espera),
-                      detalhe: _o.linha!.cidade == Cidade.rio
-                          ? 'Linha ${_o.linha!.numero} para ${_o.sentido!.destino}'
-                          : 'Linha ${_o.linha!.numero} · ${_o.linha!.nome} · ${_o.sentido!.destino}',
-                      lider: SeloLinha(linha: _o.linha!),
-                    ),
-                    _Passo(
-                      icone: Icons.directions_bus,
-                      titulo:
-                          'Viagem de ${_o.viagemMin} min · ${_o.pontos} pontos',
-                      detalhe: 'Desça em ${_o.desembarque!.nome}',
-                    ),
+                    for (var i = 0; i < _o.trechos.length; i++) ...[
+                      if (i > 0)
+                        _Passo(
+                          icone: Icons.directions_walk,
+                          titulo: _o.caminhadasEntreMin[i - 1] == 0
+                              ? 'Troque na mesma estação'
+                              : 'Caminhe ${_o.caminhadasEntreMin[i - 1]} min até a próxima parada',
+                          detalhe: _o.trechos[i].embarque.nome,
+                        ),
+                      if (_o.trechos[i].porBarca) ...[
+                        _Passo(
+                          icone: Icons.directions_boat,
+                          lider: const SizedBox(
+                            width: 30,
+                            height: 30,
+                            child: SeloBarca(),
+                          ),
+                          titulo: switch (_o.trechos[i].saidaBarca) {
+                            final s? => 'Barca às ${horaMinuto(s.minuto)}',
+                            null => 'Sem mais barcas hoje nesse sentido',
+                          },
+                          detalhe:
+                              '${_o.trechos[i].barca!.nome} · travessia de ${_o.trechos[i].viagemMin} min',
+                        ),
+                        _Passo(
+                          icone: Icons.directions_boat,
+                          titulo: 'Desça em ${_o.trechos[i].desembarque.nome}',
+                        ),
+                      ] else ...[
+                        _Passo(
+                          icone: Icons.schedule,
+                          titulo: textoEspera(
+                            _o.trechos[i].espera,
+                            linha: _o.trechos[i].linha,
+                          ),
+                          detalhe: _o.trechos[i].linha!.cidade == Cidade.rio
+                              ? '${_o.trechos[i].linha!.nome} · para ${_o.trechos[i].sentido!.destino}'
+                              : 'Linha ${_o.trechos[i].linha!.numero} · ${_o.trechos[i].linha!.nome} · ${_o.trechos[i].sentido!.destino}',
+                          lider: SeloLinha(linha: _o.trechos[i].linha!),
+                        ),
+                        _Passo(
+                          icone: switch (_o.trechos[i].linha!.tipo) {
+                            TipoLinha.metro => Icons.subway_outlined,
+                            TipoLinha.vlt => Icons.tram_outlined,
+                            _ => Icons.directions_bus,
+                          },
+                          titulo:
+                              'Viagem de ${_o.trechos[i].viagemMin} min · ${_o.trechos[i].pontos} pontos',
+                          detalhe: 'Desça em ${_o.trechos[i].desembarque.nome}',
+                        ),
+                      ],
+                    ],
                     _Passo(
                       icone: Icons.directions_walk,
                       titulo:
@@ -309,17 +379,17 @@ class _TelaItinerarioState extends State<TelaItinerario> {
                     ),
                     _Passo(
                       icone: Icons.payments_outlined,
-                      titulo: switch (_o.linha!.tarifa) {
-                        final t? => 'Passagem: ${textoTarifa(t)}',
-                        null => 'Preço da passagem não informado',
-                      },
-                      detalhe: switch (_o.linha!.tarifa) {
-                        final t? => [
-                          ?t.observacao,
-                          'Fonte: ${t.fonte}',
-                        ].join(' · '),
-                        null => null,
-                      },
+                      titulo: _o.temTroca
+                          ? 'Passagens por trecho (verifique integrações)'
+                          : switch (_o.trechos.first.tarifa) {
+                              final t? => 'Passagem: ${textoTarifa(t)}',
+                              null => 'Preço da passagem não informado',
+                            },
+                      detalhe: [
+                        for (final t in _o.trechos)
+                          if (t.tarifa != null)
+                            '${t.porBarca ? t.barca!.nome : t.linha!.numero}: ${reais(t.tarifa!.menorValor)} (${t.tarifa!.fonte})',
+                      ].join('\n'),
                     ),
                   ],
                   if (!_o.aPe)

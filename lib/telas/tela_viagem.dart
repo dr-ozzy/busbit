@@ -291,8 +291,8 @@ class _TelaViagemState extends State<TelaViagem> {
             Padding(
               padding: const EdgeInsets.all(8),
               child: Text(
-                'Tempos estimados pelo BusBit. Trajetos com troca (ônibus + '
-                'barca, dois ônibus) e metrô ainda não entram.',
+                'Tempos estimados pelo BusBit. Inclui ônibus municipais, '
+                'barcas, metrô e VLT (intermunicipais e SuperVia ainda não entram).',
                 style: tema.textTheme.labelSmall,
                 textAlign: TextAlign.center,
               ),
@@ -322,7 +322,7 @@ class _TelaViagemState extends State<TelaViagem> {
           _Mensagem(
             icone: Icons.directions_bus_outlined,
             texto:
-                'Não achamos uma linha direta com até '
+                'Não achamos trajeto (direto ou com troca) com até '
                 '${PreferenciasViagem.instancia.maxCaminhadaMin} min a pé em cada ponta. '
                 'Aumente o tempo de caminhada ou escolha outro ponto de partida.',
             botao: 'Preferências de caminhada',
@@ -366,15 +366,49 @@ class _Mensagem extends StatelessWidget {
   );
 }
 
-/// Texto da espera na parada de embarque, com o nível de confiança.
-String textoEspera(Chegada? e) => switch (e?.confianca) {
-  Confianca.aoVivo =>
-    e!.minutos.first <= 1
-        ? 'Ônibus chegando (ao vivo)'
-        : 'Ônibus em ${e.minutos.first} min (ao vivo)',
-  Confianca.tabela => 'Passa a cada ${e!.intervalo} min (previsto pela tabela)',
-  _ => 'Sem horário agora',
+String _nomeModal(Linha l) => switch (l.tipo) {
+  TipoLinha.metro => 'Metrô',
+  TipoLinha.vlt => 'VLT',
+  TipoLinha.brt => 'BRT',
+  TipoLinha.onibus => 'Ônibus',
 };
+
+/// Texto da espera na parada de embarque, com o nível de confiança.
+String textoEspera(Chegada? e, {Linha? linha}) {
+  final modal = linha == null ? 'Ônibus' : _nomeModal(linha);
+  return switch (e?.confianca) {
+    Confianca.aoVivo =>
+      e!.minutos.first <= 1
+          ? '$modal chegando (ao vivo)'
+          : '$modal em ${e.minutos.first} min (ao vivo)',
+    Confianca.tabela => 'Passa a cada ${e!.intervalo} min (previsto pela tabela)',
+    _ => 'Sem horário agora',
+  };
+}
+
+String _textoTarifas(OpcaoViagem o) {
+  final valores = <String>[];
+  var soma = 0.0;
+  var algumaSemPreco = false;
+  for (final t in o.trechos) {
+    final tar = t.tarifa;
+    if (tar == null) {
+      algumaSemPreco = true;
+    } else {
+      soma += tar.menorValor;
+      valores.add(reais(tar.menorValor));
+    }
+  }
+  if (valores.isEmpty) return 'Preço da passagem não informado';
+  if (o.trechos.length == 1) {
+    final tar = o.trechos.first.tarifa!;
+    return o.porBarca
+        ? 'Passagem: ${reais(tar.valor)}'
+        : 'Passagem: ${textoTarifa(tar)}';
+  }
+  final prefixo = algumaSemPreco ? 'Passagens (parcial)' : 'Passagens';
+  return '$prefixo: ${valores.join(' + ')} (~${reais(soma)})';
+}
 
 class _CartaoOpcao extends StatelessWidget {
   const _CartaoOpcao({required this.opcao});
@@ -383,7 +417,8 @@ class _CartaoOpcao extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final tema = Theme.of(context);
-    final chegada = DateTime.now().add(Duration(minutes: opcao.totalMin));
+    final agora = DateTime.now();
+    final chegada = agora.add(Duration(minutes: opcao.totalMin));
     final semInfo = opcao.esperaMin == null;
     return Card(
       margin: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
@@ -405,18 +440,34 @@ class _CartaoOpcao extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  const Icon(Icons.directions_walk, size: 20),
-                  if (!opcao.aPe) ...[
-                    const Icon(Icons.chevron_right, size: 18),
-                    if (opcao.porBarca)
-                      const SizedBox(width: 30, height: 30, child: SeloBarca())
-                    else
-                      SeloLinha(linha: opcao.linha!),
-                    const Icon(Icons.chevron_right, size: 18),
-                    const Icon(Icons.directions_walk, size: 20),
-                  ],
-                  const Spacer(),
+                  Expanded(
+                    child: Wrap(
+                      spacing: 4,
+                      runSpacing: 4,
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      children: [
+                        const Icon(Icons.directions_walk, size: 20),
+                        for (final t in opcao.trechos) ...[
+                          const Icon(Icons.chevron_right, size: 18),
+                          if (t.porBarca)
+                            const SizedBox(
+                              width: 30,
+                              height: 30,
+                              child: SeloBarca(),
+                            )
+                          else
+                            SeloLinha(linha: t.linha!),
+                        ],
+                        if (!opcao.aPe) ...[
+                          const Icon(Icons.chevron_right, size: 18),
+                          const Icon(Icons.directions_walk, size: 20),
+                        ],
+                      ],
+                    ),
+                  ),
+                  const SizedBox(width: 8),
                   Column(
                     crossAxisAlignment: CrossAxisAlignment.end,
                     children: [
@@ -439,7 +490,24 @@ class _CartaoOpcao extends StatelessWidget {
               const SizedBox(height: 8),
               if (opcao.aPe)
                 Text('Ir a pé: ${opcao.caminhadaInicialMin} min')
-              else if (opcao.porBarca) ...[
+              else if (opcao.temTroca) ...[
+                Text(
+                  'Caminhe ${opcao.caminhadaInicialMin} min até ${opcao.embarque!.nome}',
+                ),
+                for (var i = 0; i < opcao.trechos.length; i++) ...[
+                  if (i > 0)
+                    Text(
+                      opcao.caminhadasEntreMin[i - 1] == 0
+                          ? 'Troque na mesma estação para ${opcao.trechos[i].embarque.nome}'
+                          : 'Caminhe ${opcao.caminhadasEntreMin[i - 1]} min até ${opcao.trechos[i].embarque.nome}',
+                      style: TextStyle(color: tema.colorScheme.onSurfaceVariant),
+                    ),
+                  _ResumoTrecho(trecho: opcao.trechos[i], agora: agora),
+                ],
+                Text('Caminhe ${opcao.caminhadaFinalMin} min até o destino'),
+                const SizedBox(height: 4),
+                _LinhaTarifa(texto: _textoTarifas(opcao)),
+              ] else if (opcao.porBarca) ...[
                 Text(
                   'Caminhe ${opcao.caminhadaInicialMin} min até a estação '
                   '${opcao.barca!.origem(opcao.barcaSaiDeA).nome}',
@@ -447,7 +515,7 @@ class _CartaoOpcao extends StatelessWidget {
                 Text(
                   switch (opcao.saidaBarca) {
                     final s? =>
-                      'Barca às ${horaMinuto(s.minuto)} (em ${minutosAte(s, DateTime.now())} min, pela tabela)',
+                      'Barca às ${horaMinuto(s.minuto)} (em ${minutosAte(s, agora)} min, pela tabela)',
                     null => 'Sem mais barcas hoje nesse sentido',
                   },
                   style: TextStyle(
@@ -462,24 +530,13 @@ class _CartaoOpcao extends StatelessWidget {
                   'Desça em ${opcao.barca!.destino(opcao.barcaSaiDeA).nome} e caminhe ${opcao.caminhadaFinalMin} min',
                 ),
                 const SizedBox(height: 4),
-                Row(
-                  children: [
-                    const Icon(Icons.payments_outlined, size: 18),
-                    const SizedBox(width: 6),
-                    Text(
-                      'Passagem: ${reais(opcao.barca!.tarifa.valor)}',
-                      style: tema.textTheme.bodyMedium?.copyWith(
-                        fontWeight: FontWeight.w600,
-                      ),
-                    ),
-                  ],
-                ),
+                _LinhaTarifa(texto: _textoTarifas(opcao)),
               ] else ...[
                 Text(
                   'Caminhe ${opcao.caminhadaInicialMin} min até ${opcao.embarque!.nome}',
                 ),
                 Text(
-                  textoEspera(opcao.espera),
+                  textoEspera(opcao.espera, linha: opcao.linha),
                   style: TextStyle(
                     color: opcao.espera?.confianca == Confianca.aoVivo
                         ? const Color(0xFF2E7D32)
@@ -495,28 +552,79 @@ class _CartaoOpcao extends StatelessWidget {
                   'Desça em ${opcao.desembarque!.nome} e caminhe ${opcao.caminhadaFinalMin} min',
                 ),
                 const SizedBox(height: 4),
-                Row(
-                  children: [
-                    const Icon(Icons.payments_outlined, size: 18),
-                    const SizedBox(width: 6),
-                    Expanded(
-                      child: Text(
-                        switch (opcao.linha!.tarifa) {
-                          final t? => 'Passagem: ${textoTarifa(t)}',
-                          null => 'Preço da passagem não informado',
-                        },
-                        style: tema.textTheme.bodyMedium?.copyWith(
-                          fontWeight: FontWeight.w600,
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
+                _LinhaTarifa(texto: _textoTarifas(opcao)),
               ],
             ],
           ),
         ),
       ),
+    );
+  }
+}
+
+class _ResumoTrecho extends StatelessWidget {
+  const _ResumoTrecho({required this.trecho, required this.agora});
+  final TrechoViagem trecho;
+  final DateTime agora;
+
+  @override
+  Widget build(BuildContext context) {
+    final tema = Theme.of(context);
+    if (trecho.porBarca) {
+      final s = trecho.saidaBarca;
+      final horario = s == null
+          ? 'sem saída prevista'
+          : 'barca às ${horaMinuto(s.minuto)}';
+      return Text(
+        '${trecho.barca!.nome} ($horario) · ${trecho.viagemMin} min → ${trecho.desembarque.nome}',
+        style: const TextStyle(fontWeight: FontWeight.w600),
+      );
+    }
+    final l = trecho.linha!;
+    final prefixo = switch (l.tipo) {
+      TipoLinha.metro || TipoLinha.vlt => l.nome,
+      _ => 'Linha ${l.numero} (${trecho.sentido!.destino})',
+    };
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          '$prefixo · ${trecho.viagemMin} min · ${trecho.pontos} pontos → ${trecho.desembarque.nome}',
+          style: const TextStyle(fontWeight: FontWeight.w600),
+        ),
+        Text(
+          textoEspera(trecho.espera, linha: l),
+          style: TextStyle(
+            color: trecho.espera?.confianca == Confianca.aoVivo
+                ? const Color(0xFF2E7D32)
+                : tema.colorScheme.onSurfaceVariant,
+            fontSize: 12,
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class _LinhaTarifa extends StatelessWidget {
+  const _LinhaTarifa({required this.texto});
+  final String texto;
+
+  @override
+  Widget build(BuildContext context) {
+    return Row(
+      children: [
+        const Icon(Icons.payments_outlined, size: 18),
+        const SizedBox(width: 6),
+        Expanded(
+          child: Text(
+            texto,
+            style: Theme.of(
+              context,
+            ).textTheme.bodyMedium?.copyWith(fontWeight: FontWeight.w600),
+          ),
+        ),
+      ],
     );
   }
 }
