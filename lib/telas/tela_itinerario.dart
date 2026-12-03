@@ -8,6 +8,7 @@ import 'package:material_ui/material_ui.dart';
 import '../dados/barcas.dart';
 import '../dados/linha.dart';
 import '../dados/localizacao.dart';
+import '../dados/nitbike.dart';
 import '../dados/planejador.dart';
 import 'componentes_mapa.dart';
 import 'tela_barcas.dart';
@@ -31,7 +32,7 @@ class SituacaoViagem {
 /// depois da parada de embarque.
 SituacaoViagem situacaoNaViagem(OpcaoViagem o, LatLng posicao) {
   for (final t in o.trechos) {
-    if (t.porBarca) continue;
+    if (t.porBarca || t.porNitBike) continue;
     final s = t.sentido!;
     final ini = s.posicaoParadas[t.passagem!.ordem];
     final fim = s.posicaoParadas[t.ordemDesembarque!];
@@ -58,7 +59,7 @@ SituacaoViagem situacaoNaViagem(OpcaoViagem o, LatLng posicao) {
     );
   }
   final primeiro = o.trechos.first;
-  if (primeiro.porBarca) {
+  if (primeiro.porBarca || primeiro.porNitBike) {
     return SituacaoViagem('Vá até a estação ${primeiro.embarque.nome}.');
   }
   final s = primeiro.sentido!;
@@ -150,8 +151,11 @@ class _TelaItinerarioState extends State<TelaItinerario> {
   @override
   Widget build(BuildContext context) {
     final tema = Theme.of(context);
-    Color corTrecho(TrechoViagem t) =>
-        t.porBarca ? const Color(0xFF0277BD) : corDaLinha(t.linha!);
+    Color corTrecho(TrechoViagem t) => t.porNitBike
+        ? const Color(0xFF00897B)
+        : t.porBarca
+        ? const Color(0xFF0277BD)
+        : corDaLinha(t.linha!);
 
     final trechosMapa = [
       for (final t in _o.trechos) (cor: corTrecho(t), pontos: t.pontosTrajeto()),
@@ -170,12 +174,18 @@ class _TelaItinerarioState extends State<TelaItinerario> {
     ];
     final tituloAppBar = _o.aPe
         ? 'A pé'
+        : _o.porNitBike
+        ? 'NitBike'
         : _o.temTroca
         ? 'Trajeto (${_o.trechos.length} trechos)'
         : 'Linha ${_o.linha!.numero}';
     final fontes = <String>{
       for (final t in _o.trechos)
-        t.porBarca ? fonteBarcas : t.linha!.fonte,
+        t.porNitBike
+            ? fonteNitBike
+            : t.porBarca
+            ? fonteBarcas
+            : t.linha!.fonte,
     };
 
     return Scaffold(
@@ -218,7 +228,22 @@ class _TelaItinerarioState extends State<TelaItinerario> {
                       CircleLayer(
                         circles: [
                           for (final t in _o.trechos)
-                            if (!t.porBarca)
+                            if (t.porNitBike) ...[
+                              CircleMarker(
+                                point: t.nitBikeOrigem!.posicao,
+                                radius: 6,
+                                color: Colors.white,
+                                borderColor: corTrecho(t),
+                                borderStrokeWidth: 2,
+                              ),
+                              CircleMarker(
+                                point: t.nitBikeDestino!.posicao,
+                                radius: 6,
+                                color: Colors.white,
+                                borderColor: corTrecho(t),
+                                borderStrokeWidth: 2,
+                              ),
+                            ] else if (!t.porBarca)
                               for (
                                 var k = t.passagem!.ordem;
                                 k <= t.ordemDesembarque!;
@@ -329,7 +354,15 @@ class _TelaItinerarioState extends State<TelaItinerario> {
                               : 'Caminhe ${_o.caminhadasEntreMin[i - 1]} min até a próxima parada',
                           detalhe: _o.trechos[i].embarque.nome,
                         ),
-                      if (_o.trechos[i].porBarca) ...[
+                      if (_o.trechos[i].porNitBike) ...[
+                        _Passo(
+                          icone: Icons.pedal_bike,
+                          titulo:
+                              'NitBike ${ _o.trechos[i].nitBikeOrigem!.nome } (${_o.trechos[i].nitBikeOrigem!.bicicletas} bikes)',
+                          detalhe:
+                              'Pedale ~${_o.trechos[i].viagemMin} min até ${_o.trechos[i].nitBikeDestino!.nome} (${_o.trechos[i].nitBikeDestino!.vagas} vagas livres)',
+                        ),
+                      ] else if (_o.trechos[i].porBarca) ...[
                         _Passo(
                           icone: Icons.directions_boat,
                           lider: const SizedBox(
@@ -379,7 +412,9 @@ class _TelaItinerarioState extends State<TelaItinerario> {
                     ),
                     _Passo(
                       icone: Icons.payments_outlined,
-                      titulo: _o.temTroca
+                      titulo: _o.porNitBike
+                          ? 'NitBike (cadastro gratuito no app NitBike)'
+                          : _o.temTroca
                           ? 'Passagens por trecho (verifique integrações)'
                           : switch (_o.trechos.first.tarifa) {
                               final t? => 'Passagem: ${textoTarifa(t)}',
@@ -387,7 +422,9 @@ class _TelaItinerarioState extends State<TelaItinerario> {
                             },
                       detalhe: [
                         for (final t in _o.trechos)
-                          if (t.tarifa != null)
+                          if (t.porNitBike)
+                            'NitBike: cadastro gratuito ($fonteNitBike)'
+                          else if (t.tarifa != null)
                             '${t.porBarca ? t.barca!.nome : t.linha!.numero}: ${reais(t.tarifa!.menorValor)} (${t.tarifa!.fonte})',
                       ].join('\n'),
                     ),

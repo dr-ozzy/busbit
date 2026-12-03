@@ -7,6 +7,7 @@ import '../dados/chegadas.dart';
 import '../dados/linha.dart';
 import '../dados/localizacao.dart';
 import '../dados/lugares.dart';
+import '../dados/nitbike.dart';
 import '../dados/planejador.dart';
 import '../dados/repositorio_linhas.dart';
 import '../dados/tempo_real.dart';
@@ -47,6 +48,8 @@ class _TelaViagemState extends State<TelaViagem> {
     });
     TempoReal.instancia.addListener(_aoAtualizarOnibus);
     PreferenciasViagem.instancia.addListener(_calcular);
+    FonteNitBike.instancia.addListener(_calcular);
+    FonteNitBike.instancia.comecarAUsar();
     _usarMinhaLocalizacao();
   }
 
@@ -54,6 +57,8 @@ class _TelaViagemState extends State<TelaViagem> {
   void dispose() {
     TempoReal.instancia.removeListener(_aoAtualizarOnibus);
     PreferenciasViagem.instancia.removeListener(_calcular);
+    FonteNitBike.instancia.removeListener(_calcular);
+    FonteNitBike.instancia.pararDeUsar();
     _recalculo?.cancel();
     super.dispose();
   }
@@ -97,6 +102,7 @@ class _TelaViagemState extends State<TelaViagem> {
         origem: origem,
         destino: widget.destino.posicao,
         paradas: paradas,
+        nitBike: FonteNitBike.instancia.estacoes,
         veiculosDaLinha: TempoReal.instancia.daLinha,
         preferencias: PreferenciasViagem.instancia,
       );
@@ -201,6 +207,15 @@ class _TelaViagemState extends State<TelaViagem> {
                     value: p.ritmoLento,
                     onChanged: (v) => p.definir(lento: v),
                   ),
+                  SwitchListTile(
+                    contentPadding: EdgeInsets.zero,
+                    title: const Text('Usar NitBike nas rotas'),
+                    subtitle: const Text(
+                      'Desative em dias de chuva ou se não usar bicicleta',
+                    ),
+                    value: p.usarNitBike,
+                    onChanged: (v) => p.definir(nitBike: v),
+                  ),
                 ],
               ),
             ),
@@ -287,12 +302,44 @@ class _TelaViagemState extends State<TelaViagem> {
                 ],
               ),
             ),
+            ListenableBuilder(
+              listenable: PreferenciasViagem.instancia,
+              builder: (context, _) {
+                final p = PreferenciasViagem.instancia;
+                return Padding(
+                  padding: const EdgeInsets.fromLTRB(12, 0, 12, 6),
+                  child: SingleChildScrollView(
+                    scrollDirection: Axis.horizontal,
+                    child: Row(
+                      children: [
+                        FilterChip(
+                          avatar: const Icon(Icons.pedal_bike, size: 18),
+                          label: Text(
+                            p.usarNitBike ? 'NitBike ativo' : 'NitBike desativado',
+                          ),
+                          selected: p.usarNitBike,
+                          onSelected: (v) => p.definir(nitBike: v),
+                        ),
+                        const SizedBox(width: 8),
+                        ActionChip(
+                          avatar: const Icon(Icons.directions_walk, size: 18),
+                          label: Text(
+                            'Até ${p.maxCaminhadaMin} min a pé${p.ritmoLento ? ' (lento)' : ''}',
+                          ),
+                          onPressed: _preferencias,
+                        ),
+                      ],
+                    ),
+                  ),
+                );
+              },
+            ),
             Expanded(child: _conteudo(context, opcoes)),
             Padding(
               padding: const EdgeInsets.all(8),
               child: Text(
                 'Tempos estimados pelo BusBit. Inclui ônibus municipais, '
-                'barcas, metrô e VLT (intermunicipais e SuperVia ainda não entram).',
+                'barcas, NitBike, metrô e VLT (intermunicipais e SuperVia ainda não entram).',
                 style: tema.textTheme.labelSmall,
                 textAlign: TextAlign.center,
               ),
@@ -387,10 +434,16 @@ String textoEspera(Chegada? e, {Linha? linha}) {
 }
 
 String _textoTarifas(OpcaoViagem o) {
+  if (o.porNitBike) return 'NitBike (cadastro gratuito no app NitBike)';
   final valores = <String>[];
   var soma = 0.0;
   var algumaSemPreco = false;
+  var temBike = false;
   for (final t in o.trechos) {
+    if (t.porNitBike) {
+      temBike = true;
+      continue;
+    }
     final tar = t.tarifa;
     if (tar == null) {
       algumaSemPreco = true;
@@ -407,7 +460,25 @@ String _textoTarifas(OpcaoViagem o) {
         : 'Passagem: ${textoTarifa(tar)}';
   }
   final prefixo = algumaSemPreco ? 'Passagens (parcial)' : 'Passagens';
-  return '$prefixo: ${valores.join(' + ')} (~${reais(soma)})';
+  final extraBike = temBike ? ' + NitBike' : '';
+  return '$prefixo: ${valores.join(' + ')} (~${reais(soma)}$extraBike)';
+}
+
+class _SeloNitBike extends StatelessWidget {
+  const _SeloNitBike();
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      width: 30,
+      height: 30,
+      decoration: BoxDecoration(
+        color: const Color(0xFF00897B),
+        borderRadius: BorderRadius.circular(8),
+      ),
+      child: const Icon(Icons.pedal_bike, color: Colors.white, size: 18),
+    );
+  }
 }
 
 class _CartaoOpcao extends StatelessWidget {
@@ -451,7 +522,9 @@ class _CartaoOpcao extends StatelessWidget {
                         const Icon(Icons.directions_walk, size: 20),
                         for (final t in opcao.trechos) ...[
                           const Icon(Icons.chevron_right, size: 18),
-                          if (t.porBarca)
+                          if (t.porNitBike)
+                            const _SeloNitBike()
+                          else if (t.porBarca)
                             const SizedBox(
                               width: 30,
                               height: 30,
@@ -504,6 +577,24 @@ class _CartaoOpcao extends StatelessWidget {
                     ),
                   _ResumoTrecho(trecho: opcao.trechos[i], agora: agora),
                 ],
+                Text('Caminhe ${opcao.caminhadaFinalMin} min até o destino'),
+                const SizedBox(height: 4),
+                _LinhaTarifa(texto: _textoTarifas(opcao)),
+              ] else if (opcao.porNitBike) ...[
+                Text(
+                  'Caminhe ${opcao.caminhadaInicialMin} min até NitBike '
+                  '${opcao.trechos.first.nitBikeOrigem!.nome} '
+                  '(${opcao.trechos.first.nitBikeOrigem!.bicicletas} bicicletas)',
+                ),
+                Text(
+                  'Pedale ~${opcao.viagemMin} min até NitBike '
+                  '${opcao.trechos.first.nitBikeDestino!.nome} '
+                  '(${opcao.trechos.first.nitBikeDestino!.vagas} vagas livres)',
+                  style: TextStyle(
+                    color: tema.colorScheme.onSurfaceVariant,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
                 Text('Caminhe ${opcao.caminhadaFinalMin} min até o destino'),
                 const SizedBox(height: 4),
                 _LinhaTarifa(texto: _textoTarifas(opcao)),
@@ -570,6 +661,14 @@ class _ResumoTrecho extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final tema = Theme.of(context);
+    if (trecho.porNitBike) {
+      final a = trecho.nitBikeOrigem!;
+      final b = trecho.nitBikeDestino!;
+      return Text(
+        'NitBike ${a.nome} (${a.bicicletas} bikes) · ${trecho.viagemMin} min → ${b.nome} (${b.vagas} vagas)',
+        style: const TextStyle(fontWeight: FontWeight.w600),
+      );
+    }
     if (trecho.porBarca) {
       final s = trecho.saidaBarca;
       final horario = s == null

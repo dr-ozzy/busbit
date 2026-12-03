@@ -7,6 +7,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'barcas.dart';
 import 'chegadas.dart';
 import 'linha.dart';
+import 'nitbike.dart';
 import 'repositorio_linhas.dart';
 import 'veiculo.dart';
 
@@ -25,6 +26,9 @@ class PreferenciasViagem extends ChangeNotifier {
   /// Ritmo lento: dobra o tempo de cada trecho a pé.
   bool ritmoLento = false;
 
+  /// Incluir bicicletas NitBike nas opções de viagem (desative em dias de chuva).
+  bool usarNitBike = true;
+
   /// Metros por minuto a pé (4,5 km/h; ritmo lento: metade).
   double get velocidadeCaminhada => ritmoLento ? 37.5 : 75;
 
@@ -33,24 +37,27 @@ class PreferenciasViagem extends ChangeNotifier {
       final p = await SharedPreferences.getInstance();
       maxCaminhadaMin = p.getInt('viagem_max_caminhada') ?? maxCaminhadaMin;
       ritmoLento = p.getBool('viagem_ritmo_lento') ?? ritmoLento;
+      usarNitBike = p.getBool('viagem_usar_nitbike') ?? usarNitBike;
       notifyListeners();
     } catch (e) {
       debugPrint('BusBit preferências: $e');
     }
   }
 
-  Future<void> definir({int? maxMinutos, bool? lento}) async {
+  Future<void> definir({int? maxMinutos, bool? lento, bool? nitBike}) async {
     if (maxMinutos != null) maxCaminhadaMin = maxMinutos;
     if (lento != null) ritmoLento = lento;
+    if (nitBike != null) usarNitBike = nitBike;
     notifyListeners();
     final p = await SharedPreferences.getInstance();
     await p.setInt('viagem_max_caminhada', maxCaminhadaMin);
     await p.setBool('viagem_ritmo_lento', ritmoLento);
+    await p.setBool('viagem_usar_nitbike', usarNitBike);
   }
 }
 
-/// Um trecho motorizado ou aquaviário de uma viagem (ônibus, BRT, metrô, VLT ou
-/// barca).
+/// Um trecho motorizado, aquaviário ou de bicicleta de uma viagem (ônibus, BRT,
+/// metrô, VLT, barca ou NitBike).
 class TrechoViagem {
   const TrechoViagem({
     this.passagem,
@@ -60,6 +67,8 @@ class TrechoViagem {
     this.barca,
     this.barcaSaiDeA = true,
     this.saidaBarca,
+    this.nitBikeOrigem,
+    this.nitBikeDestino,
   });
 
   final Passagem? passagem;
@@ -69,12 +78,21 @@ class TrechoViagem {
   final LinhaBarca? barca;
   final bool barcaSaiDeA;
   final SaidaBarca? saidaBarca;
+  final EstacaoNitBike? nitBikeOrigem;
+  final EstacaoNitBike? nitBikeDestino;
 
   bool get porBarca => barca != null;
+  bool get porNitBike => nitBikeOrigem != null && nitBikeDestino != null;
   Linha? get linha => passagem?.linha;
   Sentido? get sentido => passagem?.dadosSentido;
 
-  Parada get embarque => barca != null
+  Parada get embarque => porNitBike
+      ? Parada(
+          id: 'nitbike-${nitBikeOrigem!.numero}',
+          nome: 'NitBike ${nitBikeOrigem!.nome}',
+          posicao: nitBikeOrigem!.posicao,
+        )
+      : barca != null
       ? Parada(
           id: 'barca-${barca!.origem(barcaSaiDeA).id}',
           nome: barca!.origem(barcaSaiDeA).nome,
@@ -82,7 +100,13 @@ class TrechoViagem {
         )
       : sentido!.paradas[passagem!.ordem];
 
-  Parada get desembarque => barca != null
+  Parada get desembarque => porNitBike
+      ? Parada(
+          id: 'nitbike-${nitBikeDestino!.numero}',
+          nome: 'NitBike ${nitBikeDestino!.nome}',
+          posicao: nitBikeDestino!.posicao,
+        )
+      : barca != null
       ? Parada(
           id: 'barca-${barca!.destino(barcaSaiDeA).id}',
           nome: barca!.destino(barcaSaiDeA).nome,
@@ -96,6 +120,7 @@ class TrechoViagem {
   Tarifa? get tarifa => barca?.tarifa ?? linha?.tarifa;
 
   int? esperaEm(DateTime agora, int chegadaNaParadaMin) {
+    if (porNitBike) return 0;
     if (barca != null) {
       final s = saidaBarca;
       if (s == null) return null;
@@ -111,6 +136,9 @@ class TrechoViagem {
   }
 
   List<LatLng> pontosTrajeto() {
+    if (porNitBike) {
+      return [nitBikeOrigem!.posicao, nitBikeDestino!.posicao];
+    }
     if (barca != null) {
       return [
         barca!.origem(barcaSaiDeA).posicao,
@@ -177,6 +205,7 @@ class OpcaoViagem {
   bool get aPe => trechos.isEmpty;
   bool get temTroca => trechos.length > 1;
   bool get porBarca => trechos.length == 1 && trechos.first.porBarca;
+  bool get porNitBike => trechos.length == 1 && trechos.first.porNitBike;
 
   TrechoViagem? get _primeiro => trechos.isEmpty ? null : trechos.first;
   Passagem? get passagem => _primeiro?.passagem;
@@ -236,6 +265,12 @@ int minutosAPe(LatLng a, LatLng b, double metrosPorMinuto) =>
     (_distancia.as(LengthUnit.Meter, a, b) * fatorRuas / metrosPorMinuto)
         .ceil();
 
+int minutosDeBicicleta(LatLng a, LatLng b) =>
+    (_distancia.as(LengthUnit.Meter, a, b) * fatorRuas / 200.0).ceil().clamp(
+      1,
+      999,
+    );
+
 int _tempoTrecho(Passagem p, int ordemDesembarque) {
   final metros =
       p.dadosSentido.posicaoParadas[ordemDesembarque] -
@@ -280,12 +315,14 @@ List<OpcaoViagem> planejarViagem({
   required Map<String, IndiceParada> paradas,
   required List<Veiculo> Function(Linha) veiculosDaLinha,
   required PreferenciasViagem preferencias,
+  List<EstacaoNitBike> nitBike = const [],
   DateTime? agora,
   int maxOpcoes = 10,
 }) {
   final quando = agora ?? DateTime.now();
   final vel = preferencias.velocidadeCaminhada;
   final maxMin = preferencias.maxCaminhadaMin;
+  final bikes = preferencias.usarNitBike ? nitBike : const <EstacaoNitBike>[];
 
   final pertoOrigem = <(IndiceParada, int)>[];
   final pertoDestino = <String, int>{};
@@ -346,7 +383,7 @@ List<OpcaoViagem> planejarViagem({
       ),
   ];
 
-  // 2. Barcas diretas e combinadas (até 3 trechos: ex. ônibus + barca + metrô/ônibus).
+  // 2. Barcas diretas e combinadas (até 3 trechos: ex. ônibus/NitBike + barca + metrô/ônibus).
   _adicionarOpcoesBarca(
     candidatos: candidatos,
     origem: origem,
@@ -354,6 +391,7 @@ List<OpcaoViagem> planejarViagem({
     pertoOrigem: pertoOrigem,
     pertoDestino: pertoDestino,
     paradas: paradas,
+    nitBike: bikes,
     veiculosDaLinha: veiculosDaLinha,
     quando: quando,
     vel: vel,
@@ -374,8 +412,26 @@ List<OpcaoViagem> planejarViagem({
     maxMin: maxMin,
   );
 
-  // 4. A pé (quando razoável).
+  // 4. NitBike (direto ou combinado com ônibus), quando ativado.
   final aPe = minutosAPe(origem, destino, vel);
+  if (bikes.isNotEmpty) {
+    _adicionarOpcoesNitBike(
+      candidatos: candidatos,
+      origem: origem,
+      destino: destino,
+      pertoOrigem: pertoOrigem,
+      pertoDestino: pertoDestino,
+      paradas: paradas,
+      nitBike: bikes,
+      veiculosDaLinha: veiculosDaLinha,
+      quando: quando,
+      vel: vel,
+      maxMin: maxMin,
+      aPeTotal: aPe,
+    );
+  }
+
+  // 5. A pé (quando razoável).
   if (aPe <= maxMin * 2) {
     candidatos.add(
       OpcaoViagem(
@@ -405,7 +461,9 @@ List<OpcaoViagem> planejarViagem({
         ? 'ape'
         : o.trechos
               .map(
-                (t) => t.porBarca
+                (t) => t.porNitBike
+                    ? 'nb:${t.nitBikeOrigem!.numero}->${t.nitBikeDestino!.numero}'
+                    : t.porBarca
                     ? 'b:${t.barca!.id}:${t.barcaSaiDeA}'
                     : 'l:${t.linha!.id}:${t.passagem!.sentido}',
               )
@@ -424,6 +482,7 @@ void _adicionarOpcoesBarca({
   required List<(IndiceParada, int)> pertoOrigem,
   required Map<String, int> pertoDestino,
   required Map<String, IndiceParada> paradas,
+  required List<EstacaoNitBike> nitBike,
   required List<Veiculo> Function(Linha) veiculosDaLinha,
   required DateTime quando,
   required double vel,
@@ -498,6 +557,23 @@ void _adicionarOpcoesBarca({
             tempoEstA: p.tempoEstA,
           ));
         }
+        if (nitBike.isNotEmpty) {
+          final bikePre = _melhorNitBikeEntre(
+            origem,
+            estA.posicao,
+            nitBike,
+            vel,
+            maxMin,
+          );
+          if (bikePre != null) {
+            preOpcoes.add((
+              trecho: bikePre.trecho,
+              walkIni: bikePre.walkIni,
+              walkEstA: bikePre.walkFim,
+              tempoEstA: bikePre.totalMin,
+            ));
+          }
+        }
       }
 
       if (preOpcoes.isEmpty) continue;
@@ -571,6 +647,23 @@ void _adicionarOpcoesBarca({
             walkFim: p.walkFim,
             custoTempo: p.custoTempo,
           ));
+        }
+        if (nitBike.isNotEmpty) {
+          final bikePost = _melhorNitBikeEntre(
+            estB.posicao,
+            destino,
+            nitBike,
+            vel,
+            maxMin,
+          );
+          if (bikePost != null) {
+            postOpcoes.add((
+              trecho: bikePost.trecho,
+              walkEstB: bikePost.walkIni,
+              walkFim: bikePost.walkFim,
+              custoTempo: bikePost.totalMin,
+            ));
+          }
         }
       }
 
@@ -772,5 +865,239 @@ void _adicionarBaldeacoesDuplas({
         referenciaAgora: quando,
       ),
     );
+  }
+}
+
+({TrechoViagem trecho, int walkIni, int walkFim, int totalMin})?
+_melhorNitBikeEntre(
+  LatLng a,
+  LatLng b,
+  List<EstacaoNitBike> nitBike,
+  double vel,
+  int maxMin,
+) {
+  final pertoA = <(EstacaoNitBike, int)>[];
+  final pertoB = <(EstacaoNitBike, int)>[];
+  for (final e in nitBike) {
+    if (e.bicicletas > 0) {
+      final wA = minutosAPe(a, e.posicao, vel);
+      if (wA <= maxMin) pertoA.add((e, wA));
+    }
+    if (e.vagas > 0) {
+      final wB = minutosAPe(e.posicao, b, vel);
+      if (wB <= maxMin) pertoB.add((e, wB));
+    }
+  }
+  if (pertoA.isEmpty || pertoB.isEmpty) return null;
+
+  ({TrechoViagem trecho, int walkIni, int walkFim, int totalMin})? melhor;
+  for (final (ea, wA) in pertoA) {
+    for (final (eb, wB) in pertoB) {
+      if (ea.numero == eb.numero) continue;
+      final bikeMin = minutosDeBicicleta(ea.posicao, eb.posicao);
+      final total = wA + bikeMin + wB;
+      if (melhor == null || total < melhor.totalMin) {
+        melhor = (
+          trecho: TrechoViagem(
+            nitBikeOrigem: ea,
+            nitBikeDestino: eb,
+            viagemMin: bikeMin,
+          ),
+          walkIni: wA,
+          walkFim: wB,
+          totalMin: total,
+        );
+      }
+    }
+  }
+  return melhor;
+}
+
+void _adicionarOpcoesNitBike({
+  required List<OpcaoViagem> candidatos,
+  required LatLng origem,
+  required LatLng destino,
+  required List<(IndiceParada, int)> pertoOrigem,
+  required Map<String, int> pertoDestino,
+  required Map<String, IndiceParada> paradas,
+  required List<EstacaoNitBike> nitBike,
+  required List<Veiculo> Function(Linha) veiculosDaLinha,
+  required DateTime quando,
+  required double vel,
+  required int maxMin,
+  required int aPeTotal,
+}) {
+  // 1. NitBike direto.
+  final direto = _melhorNitBikeEntre(origem, destino, nitBike, vel, maxMin);
+  if (direto != null && direto.totalMin < aPeTotal) {
+    candidatos.add(
+      OpcaoViagem(
+        origem: origem,
+        destino: destino,
+        caminhadaInicialMin: direto.walkIni,
+        caminhadaFinalMin: direto.walkFim,
+        trechos: [direto.trecho],
+        referenciaAgora: quando,
+      ),
+    );
+  }
+
+  // 2. NitBike até parada de ônibus (última milha inicial) ou ônibus + NitBike.
+  final estComBike = [
+    for (final e in nitBike)
+      if (e.bicicletas > 0) (e, minutosAPe(origem, e.posicao, vel)),
+  ].where((x) => x.$2 <= maxMin).toList();
+  final estComVaga = [
+    for (final e in nitBike)
+      if (e.vagas > 0) (e, minutosAPe(e.posicao, destino, vel)),
+  ].where((x) => x.$2 <= maxMin).toList();
+  if (estComBike.isEmpty && estComVaga.isEmpty) return;
+
+  final paradasLista = paradas.values.toList();
+
+  // NitBike + Ônibus
+  if (estComBike.isNotEmpty && pertoDestino.isNotEmpty) {
+    final estDestinoBike = [
+      for (final e in nitBike)
+        if (e.vagas > 0) e,
+    ];
+    ({
+      TrechoViagem tBike,
+      Passagem pass,
+      int ordemDes,
+      int walkIni,
+      int walkEntre,
+      int walkFim,
+      int total,
+    })?
+    melhorNB;
+    for (final p in paradasLista) {
+      if (p.passagens.every((x) => x.linha.cidade != Cidade.niteroi)) continue;
+      for (final eb in estDestinoBike) {
+        final walkEntre = minutosAPe(eb.posicao, p.parada.posicao, vel);
+        if (walkEntre > 5) continue;
+        for (final (ea, wIni) in estComBike) {
+          if (ea.numero == eb.numero) continue;
+          final bikeMin = minutosDeBicicleta(ea.posicao, eb.posicao);
+          for (final pass in p.passagens) {
+            if (pass.linha.cidade != Cidade.niteroi) continue;
+            final s = pass.dadosSentido;
+            for (var j = pass.ordem + 1; j < s.paradas.length; j++) {
+              final wFim = pertoDestino[s.paradas[j].id];
+              if (wFim == null) continue;
+              final busMin = _tempoTrecho(pass, j);
+              final total = wIni + bikeMin + walkEntre + 10 + busMin + wFim;
+              if (melhorNB == null || total < melhorNB.total) {
+                melhorNB = (
+                  tBike: TrechoViagem(
+                    nitBikeOrigem: ea,
+                    nitBikeDestino: eb,
+                    viagemMin: bikeMin,
+                  ),
+                  pass: pass,
+                  ordemDes: j,
+                  walkIni: wIni,
+                  walkEntre: walkEntre,
+                  walkFim: wFim,
+                  total: total,
+                );
+              }
+            }
+          }
+        }
+      }
+    }
+    if (melhorNB != null) {
+      final tBus = _criarTrecho(
+        melhorNB.pass,
+        melhorNB.ordemDes,
+        veiculosDaLinha,
+        quando,
+        usarAoVivo: false,
+      );
+      candidatos.add(
+        OpcaoViagem(
+          origem: origem,
+          destino: destino,
+          caminhadaInicialMin: melhorNB.walkIni,
+          caminhadaFinalMin: melhorNB.walkFim,
+          trechos: [melhorNB.tBike, tBus],
+          caminhadasEntreMin: [melhorNB.walkEntre],
+          referenciaAgora: quando,
+        ),
+      );
+    }
+  }
+
+  // Ônibus + NitBike
+  if (estComVaga.isNotEmpty && pertoOrigem.isNotEmpty) {
+    final estOrigemBike = [
+      for (final e in nitBike)
+        if (e.bicicletas > 0) e,
+    ];
+    ({
+      Passagem pass,
+      int ordemDes,
+      TrechoViagem tBike,
+      int walkIni,
+      int walkEntre,
+      int walkFim,
+      int total,
+    })?
+    melhorBN;
+    for (final (indice, wIni) in pertoOrigem) {
+      for (final pass in indice.passagens) {
+        if (pass.linha.cidade != Cidade.niteroi) continue;
+        final s = pass.dadosSentido;
+        for (var j = pass.ordem + 1; j < s.paradas.length; j++) {
+          final posDes = s.paradas[j].posicao;
+          for (final ea in estOrigemBike) {
+            final walkEntre = minutosAPe(posDes, ea.posicao, vel);
+            if (walkEntre > 5) continue;
+            for (final (eb, wFim) in estComVaga) {
+              if (ea.numero == eb.numero) continue;
+              final bikeMin = minutosDeBicicleta(ea.posicao, eb.posicao);
+              final busMin = _tempoTrecho(pass, j);
+              final total = wIni + 10 + busMin + walkEntre + bikeMin + wFim;
+              if (melhorBN == null || total < melhorBN.total) {
+                melhorBN = (
+                  pass: pass,
+                  ordemDes: j,
+                  tBike: TrechoViagem(
+                    nitBikeOrigem: ea,
+                    nitBikeDestino: eb,
+                    viagemMin: bikeMin,
+                  ),
+                  walkIni: wIni,
+                  walkEntre: walkEntre,
+                  walkFim: wFim,
+                  total: total,
+                );
+              }
+            }
+          }
+        }
+      }
+    }
+    if (melhorBN != null) {
+      final tBus = _criarTrecho(
+        melhorBN.pass,
+        melhorBN.ordemDes,
+        veiculosDaLinha,
+        quando,
+        usarAoVivo: true,
+      );
+      candidatos.add(
+        OpcaoViagem(
+          origem: origem,
+          destino: destino,
+          caminhadaInicialMin: melhorBN.walkIni,
+          caminhadaFinalMin: melhorBN.walkFim,
+          trechos: [tBus, melhorBN.tBike],
+          caminhadasEntreMin: [melhorBN.walkEntre],
+          referenciaAgora: quando,
+        ),
+      );
+    }
   }
 }

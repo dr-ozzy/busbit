@@ -1,5 +1,6 @@
 import 'package:busbit/dados/linha.dart';
 import 'package:busbit/dados/metro_vlt.dart';
+import 'package:busbit/dados/nitbike.dart';
 import 'package:busbit/dados/planejador.dart';
 import 'package:busbit/dados/repositorio_linhas.dart';
 import 'package:busbit/telas/tela_itinerario.dart';
@@ -172,5 +173,62 @@ void main() {
       ),
       isTrue,
     );
+  });
+
+  test('inclui NitBike quando ativado e remove quando desativado', () async {
+    const estA = EstacaoNitBike(
+      numero: 1,
+      nome: 'Santa Rosa',
+      endereco: 'Rua Santa Rosa',
+      posicao: LatLng(-22.901, -43.095),
+      bicicletas: 4,
+      vagas: 8,
+    );
+    const estB = EstacaoNitBike(
+      numero: 2,
+      nome: 'Praça Arariboia',
+      endereco: 'Centro',
+      posicao: LatLng(-22.8935, -43.1242),
+      bicicletas: 3,
+      vagas: 5,
+    );
+    final prefs = PreferenciasViagem.instancia;
+    await prefs.definir(nitBike: true);
+    final paradas = indexarParadas(linhasMetroEVlt());
+
+    // NitBike + Barca + Metrô até a UERJ.
+    final comBike = planejarViagem(
+      origem: const LatLng(-22.9011, -43.0951),
+      destino: const LatLng(-22.911277, -43.236095),
+      paradas: paradas,
+      nitBike: const [estA, estB],
+      veiculosDaLinha: (_) => const [],
+      preferencias: prefs,
+      agora: DateTime(2026, 11, 23, 10, 0),
+    );
+    expect(
+      comBike.any(
+        (o) =>
+            o.trechos.length == 3 &&
+            o.trechos.first.porNitBike &&
+            o.trechos[1].porBarca &&
+            o.trechos[2].linha?.numero == 'M2',
+      ),
+      isTrue,
+    );
+
+    // Desativado (ex.: dia de chuva): nenhuma opção com NitBike.
+    await prefs.definir(nitBike: false);
+    final semBike = planejarViagem(
+      origem: const LatLng(-22.9011, -43.0951),
+      destino: const LatLng(-22.911277, -43.236095),
+      paradas: paradas,
+      nitBike: const [estA, estB],
+      veiculosDaLinha: (_) => const [],
+      preferencias: prefs,
+      agora: DateTime(2026, 11, 23, 10, 0),
+    );
+    expect(semBike.any((o) => o.trechos.any((t) => t.porNitBike)), isFalse);
+    await prefs.definir(nitBike: true);
   });
 }
